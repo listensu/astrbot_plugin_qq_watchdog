@@ -1,42 +1,56 @@
-# astrbot_plugin_qq_watchdog · QQ 看门狗
+# 🔭 QQ 看门狗 · astrbot_plugin_qq_watchdog [![AstrBot](https://img.shields.io/badge/AstrBot-4.30.0%2B-27a7d8)](https://github.com/AstrBotDevs/AstrBot) [![Release](https://img.shields.io/github/v/release/listensu/astrbot_plugin_qq_watchdog?color=27a7d8&label=Release)](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases/latest) [![Stars](https://img.shields.io/github/stars/listensu/astrbot_plugin_qq_watchdog?style=flat&color=e9b949)](https://github.com/listensu/astrbot_plugin_qq_watchdog/stargazers) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0) ![Python Version](https://img.shields.io/badge/Python-3.10%2B-blue) [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen)](https://github.com/listensu/astrbot_plugin_qq_watchdog/issues) [![Last Commit](https://img.shields.io/github/last-commit/listensu/astrbot_plugin_qq_watchdog)](https://github.com/listensu/astrbot_plugin_qq_watchdog/commits/master)
 
-让机器人**自己盯着自己的上线状态**：QQ（OneBot v11 / `aiocqhttp`）协议端掉线后，按配置的优先级与策略，通过邮件 / 平台会话 / Webhook 把告警送到管理员手里；恢复后再补一条通知。
+[**下载最新 zip / 查看 Release →**](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases/latest)
 
-掉线判定不是「一次 ping 不通就报警」——连续失败阈值、告警冷却、静默时段、消息心跳兜底都做了，避免一次网络抖动半夜把你叫醒。三种探活方式自动降级：平台实例 `get_status` → 协议端 HTTP `/get_status` → 消息心跳。
+为 AstrBot 提供机器人上线状态监控与掉线告警。周期性探活被监控的 QQ（OneBot v11 / `aiocqhttp`）协议端，用状态机判定掉线与恢复，再通过邮件、平台会话或 Webhook 把告警送到管理员手里。判定不靠一次 ping 不通就报警：连续失败阈值、告警冷却、静默时段和消息心跳兜底都做了，避免一次网络抖动半夜把你叫醒。
 
-插件结构遵循 AstrBot 官方[插件开发指南](https://docs.astrbot.app/dev/star/plugin-new.html)与 helloworld 模板；告警渠道抽象参考常见的 Notifier 接口（`async send(title, text) -> bool`），没有直接复制其它项目的代码。
+## ✨ 能做什么
 
-> 作者：listensu · 仓库：https://github.com/listensu/astrbot_plugin_qq_watchdog · 当前版本：1.2.0
+| 你想做的事 | QQ 看门狗如何帮你 |
+| --- | --- |
+| 机器人掉线后第一时间知道 | 三种探活方式自动降级：平台实例 `get_status` → 协议端 HTTP `/get_status` → 消息心跳；连续失败 3 次才判掉线 |
+| 别被一次网络抖动吵醒 | 状态机防抖（ONLINE→SUSPECT→OFFLINE→RECOVERING→ONLINE）+ 告警冷却 600s + 静默时段 + `/wd_mute` |
+| 挂了之后确实能收到通知 | 邮件 / Webhook / 平台会话三渠道，按序降级或并行广播，单渠道失败自动重试并切下一个 |
+| 通知渠道自己也挂了 | 全渠道失败时告警落盘到 `state.json` 的未送达队列，不会丢事件 |
+| 恢复了也告诉我一声 | 连续 2 次成功判恢复，走同一分发器发恢复通知 |
+| 排查「到底是不是真挂了」 | `/wd_probe` 立即跑一次真实探活，输出判定方式、耗时、失败原因、状态机状态与渠道健康 |
+| 多机器人实例别认错 | `watch_target` 可填适配器类型名或实例 ID，插件自动解析到实际实例；用 `/wd_probe` 核对 |
+| 配置时不想编辑 JSON | 扁平字段 + 条件显示：打开渠道开关才展开它的参数，授权码字段掩码 |
+| 留下可审计的记录 | `state.json` 存状态快照、最近 100 条事件、未送达告警；会话绑定走官方 KV 存储 |
 
----
+> **第一次用？** 装好插件后只需两件事：确认 `watch_target`（一般保持默认 `aiocqhttp` 即可，多实例环境用 `/wd_probe` 核对解析出的实例 ID），再在 WebUI 里打开一个告警渠道并填好参数（推荐邮件，三步就能配好）。然后 `/wd_test email` 验证送达、`/wd_status` 看当前状态。其余阈值都有可用默认值，不需要额外改。
 
-## 和「随便写个心跳脚本」的差别
+## 📑 目录
 
-| | 心跳脚本 / 人工盯 | 本插件 |
-|---|---|---|
-| 判定依据 | 一次请求超时 | 三种探活降级 + 连续失败阈值（默认 3 次） |
-| 抖动误报 | 常见 | 状态机防抖 + 冷却期（默认 10min） |
-| 多机器人实例 | 通常写死一个 | `watch_target` 填类型名自动解析到实例 ID，或直填实例 ID |
-| 通知渠道 | 一般只有一种 | 邮件 / Webhook / 平台会话，按序降级或并行广播 |
-| 渠道失败 | 直接丢 | 单渠道重试 + 自动降级下一个；全失败落盘待补发 |
-| 半夜打扰 | 照发 | 静默时段（掉线告警可设紧急例外）+ `/wd_mute` |
-| 恢复通知 | 无 | 连续 2 次成功判恢复，走同一分发器发通知 |
-| 状态留痕 | 无或刷日志 | `state.json` 记状态快照、最近 100 条事件、未送达告警 |
-| 排查手段 | 看日志 | `/wd_probe` 立即探测并输出判定方式、耗时、原因、渠道健康 |
+- [📢 通知](#-通知)
+- [🛠️ 第一次使用](#️-第一次使用)
+- [🔍 三种探活方式](#-三种探活方式)
+- [🖥️ WebUI 配置界面](#️-webui-配置界面)
+- [📡 多渠道告警](#-多渠道告警)
+- [🔒 安全建议](#-安全建议)
+- [⚠️ 兼容性](#️-兼容性)
+- [📝 使用指令](#-使用指令)
+- [📂 数据文件](#-数据文件)
+- [🧪 自测](#-自测)
+- [❓ 常见问题](#-常见问题)
+- [📜 更新日志](#-更新日志)
+- [✨ Star](#star)
+- [📄 许可证](#-许可证)
 
-一句话：**脚本告诉你「刚才 ping 不通」，看门狗告诉你「它确实挂了、已经通知到人、现在恢复了」。**
+## 📢 通知
 
----
+> [!IMPORTANT]
+> **从旧版（v1.0 之前）升级，请先记录渠道参数再重载插件。**
+>
+> 旧版把渠道塞在嵌套 `channels` 里；AstrBot 会在插件实例化前按新 `_conf_schema.json` 规范化配置，并删掉 schema 之外的 `channels` 键，旧值不会自动保留。升级后按「WebUI 配置界面」的扁平字段重填一次即可，全新安装不受影响，数据文件也无需迁移。
 
-## 安装
+自 `1.2.0` 起，持久化始终写入 `StarTools.get_data_dir(self.name)` 返回的插件数据目录（`data/plugin_data/astrbot_plugin_qq_watchdog/`），不再写入插件自身目录；已有 `state.json` 位置不变，升级无需手工搬文件。
 
-### 插件市场
+## 🛠️ 第一次使用
 
-在 AstrBot WebUI → 插件市场 搜索 `astrbot_plugin_qq_watchdog`（若已上架）。
+### 安装
 
-### 手动
-
-把整个目录放进 AstrBot 的 `data/plugins/`，目录名必须是 `astrbot_plugin_qq_watchdog`：
+在 AstrBot WebUI → 插件市场搜索 `astrbot_plugin_qq_watchdog`（若已上架）；或手动把整个目录放进 `data/plugins/`，目录名必须是 `astrbot_plugin_qq_watchdog`：
 
 ```
 data/plugins/astrbot_plugin_qq_watchdog/
@@ -53,57 +67,33 @@ data/plugins/astrbot_plugin_qq_watchdog/
 ├── .astrbot-plugin/i18n/     # zh-CN.json / en-US.json（WebUI 配置文案翻译）
 ├── notifiers/
 │   ├── base.py                #   抽象接口 async send(title, text) -> bool
-│   ├── platform.py            #   A 类：context.send_message（UMO 会话）
-│   ├── email.py               #   B 类：SMTP（aiosmtplib，SSL / STARTTLS）
-│   └── webhook.py             #   B 类：通用 Webhook（httpx POST JSON）
+│   ├── platform.py            #   context.send_message（UMO 会话）
+│   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
+│   └── webhook.py             #   通用 Webhook（httpx POST JSON）
 └── tests/                    # 43 条单测
 ```
 
-重启 AstrBot 或在 WebUI 里「重载插件」。
+网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
 
-### 网页端 zip 安装
+`requirements.txt` 声明 `aiohttp` / `httpx` / `aiosmtplib`；AstrBot 主环境通常已带前两个，启用邮件渠道需要 `aiosmtplib`。
 
-WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件）。本仓库的 Release 也挂了同一份 zip。
+### 三步配好邮件
 
-### 依赖与协议端要求
+1. 打开配置里的 `① 邮件渠道：启用开关` → 下方自动展开邮件参数。
+2. 填 `smtp.qq.com`（QQ 邮箱）/ `smtp.163.com`（163 邮箱）、端口 465 并开启 SSL（或 587 并关闭 SSL 走 STARTTLS）、邮箱账号、**授权码**（邮箱网页端生成，不是登录密码）、收件人（多个用英文逗号分隔）。
+3. 保存并关闭 → `/wd_test email` 验证真实送达，留意**垃圾邮件箱**。
 
-`requirements.txt` 声明 `aiohttp` / `httpx` / `aiosmtplib`；AstrBot 主环境通常已带前两个，邮件渠道需要 `aiosmtplib`。被监控端默认是 `aiocqhttp`（OneBot v11）。
+> 授权码在 WebUI 掩码显示，但明文保存在框架配置文件 `data/config/astrbot_plugin_qq_watchdog_config.json`，提交仓库或截图前先检查。
+
+## 🔍 三种探活方式
+
+探活按优先级自动降级，三种方式都不需要协议端支持扩展 API：
 
 | 探活方式 | 前置条件 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | 平台实例 `get_status` | 平台实例已加载 | 首选；`watch_target` 解析到实际实例 ID 后调用 |
 | HTTP `/get_status` | 填 `http_status_url`（如 `http://127.0.0.1:5700/get_status`） | 可选的第二方式 |
 | 消息心跳 | 有消息流过被监控端 | 兜底：超过 `heartbeat_timeout` 没消息视为可疑 |
-
-> 三种方式都不需要协议端支持扩展 API。AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘梨衣」），`aiocqhttp` 是适配器类型名（`meta.name`）——两者都能填，见「常见问题」。
-
----
-
-## 指令
-
-默认仅管理员可用（`admins_only=true`）。
-
-```
-/wd_status                    看被监控端状态、连续失败/成功数、最近探活/告警、渠道健康度
-/wd_probe                     立即跑一次真实探活并输出结果（纯诊断，不改状态/不告警）
-/wd_bind <渠道>               把当前会话绑定为平台渠道（qq_official / webchat）的告警目标
-/wd_test [渠道]               向指定或全部启用渠道发测试告警
-/wd_mute <分钟>               临时静默 N 分钟（0 取消）
-/wd_on / /wd_off              快速启用 / 停用监控
-/wd_help                      命令帮助
-```
-
-`/wd_test` 的渠道名支持 `email` / `mail` / `webhook` / `platform` 及中文别名。
-
-### `/wd_probe` 输出什么
-
-结果（在线/离线）、判定方式（平台实例 get_status / HTTP /get_status / 心跳兜底 / 无可用方式）、耗时、失败原因、当前状态机状态与连续失败/成功数、被监控端实际实例、渠道健康与配置体检。
-
-它是**纯诊断**：只调用 `probe.probe()` 读取结果，不推进状态机、不写盘、不触发告警，不会干扰后台的连续失败计数，也不会误触发掉线通知。
-
----
-
-## 掉线是怎么判定的
 
 ```
 探活成功 ──► ONLINE ──连续失败达阈值──► SUSPECT ──► OFFLINE（发下线告警）
@@ -112,7 +102,7 @@ WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip
 ```
 
 | 参数 | 默认 | 含义 |
-|---|---|---|
+| --- | --- | --- |
 | `probe_interval` | 30s | 探活周期；首条告警时间 ≈ 周期 × 连续失败阈值 |
 | `offline_threshold` | 3 | 连续失败多少次判掉线（防抖） |
 | `online_threshold` | 2 | 连续成功多少次判恢复 |
@@ -123,42 +113,14 @@ WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip
 
 告警正文含事件、被监控端、本地时间、失败原因、连续失败次数、建议操作，模板可在配置里改，支持 zh-CN / en-US。
 
----
+## 🖥️ WebUI 配置界面
 
-## 多渠道告警
-
-配置采用**扁平字段 + 条件显示**：每个渠道一个启用开关，打开后才显示它的参数字段，不需要编辑任何 JSON。
-
-| 渠道 | 必填参数 | 限制 / 备注 |
-|---|---|---|
-| 邮件（推荐） | SMTP 服务器、端口、邮箱账号、授权码、收件人 | SSL 用 465，STARTTLS 用 587；授权码自动掩码，不是登录密码 |
-| Webhook | 地址 | 可对接企业微信/钉钉/飞书机器人或任意接收 POST JSON 的服务；签名密钥可选 |
-| 平台会话 | 目标平台 + UMO（或用 `/wd_bind` 绑定） | v4.30.5 的 `qq_official` **不支持主动消息**，优先选 `webchat` |
-
-`channel_order` 决定按序降级的顺序（同名自动去重）；`dispatch_mode` 可选 `sequential`（首个成功即停，推荐）/ `parallel`（并行广播）；`channel_retries` 控制单渠道失败重试次数。
-
-**渠道启用但必填参数缺失**时发送会自动跳过并记 WARNING，`/wd_status` 显示 `⚠️配置不全:...`，`/wd_test` 会直接列出缺失项。全渠道失败时告警落盘到 `state.json` 的未送达队列，不会丢事件。
-
-### 三步配好邮件
-
-1. 打开 `① 邮件渠道：启用开关` → 下方自动展开邮件参数。
-2. 填 `smtp.qq.com`（QQ）/ `smtp.163.com`（163）、端口 465 + 开 SSL（或 587 + 关 SSL 走 STARTTLS）、邮箱账号、**授权码**（网页端生成，不是登录密码）、收件人（多个用英文逗号分隔）。
-3. 保存并关闭 → `/wd_test email` 验证真实送达，留意**垃圾邮件箱**。
-
-### UMO 与会话绑定
-
-平台会话渠道用 `/wd_bind webchat` 把当前会话的 UMO 记下来。官方 `send-message.html` 提醒：群消息的 `session_id` 会随隔离对话（`unique_session`）开关改变格式，所以绑定时会记录一份开关快照；之后开关变化，发送前会记 WARNING 提示重新 `/wd_bind`。长期绑定优先用私聊会话，**不要把裸群号当发送目标**。
-
----
-
-## 配置
-
-WebUI → 插件管理 → QQ 看门狗 → 插件配置。
+WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平字段 + 条件显示**：每个渠道一个启用开关，打开后才显示它的参数字段，不需要编辑任何 JSON。
 
 ### 渠道开关与参数
 
 | 配置 | 默认 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | `email_enable` / `email_smtp_host` / `email_smtp_port` | 关 / 空 / 465 | 邮件开关、服务器、端口 |
 | `email_use_ssl` | `true` | 开 = SSL(465)；关 = STARTTLS(587)，端口要对应 |
 | `email_username` / `email_password` / `email_sender` / `email_recipients` | 空 | 账号、授权码（掩码）、发件人（留空同账号）、收件人 |
@@ -170,7 +132,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。
 ### 监控与判定
 
 | 配置 | 默认 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | `enabled` | `true` | 后台监控总开关，也可用 `/wd_on` `/wd_off` |
 | `watch_target` | `aiocqhttp` | 适配器类型名或平台实例 ID；填错会导致误判下线，用 `/wd_probe` 核对解析值 |
 | `probe_interval` / `probe_timeout` | 30 / 5 | 探活周期、单次超时（秒） |
@@ -181,16 +143,30 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。
 ### 告警与高级
 
 | 配置 | 默认 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | `quiet_hours` / `quiet_urgent_exception` | 空 / `true` | 静默时段；掉线告警是否作为紧急例外 |
 | `alert_template` / `recover_template` | 内置模板 | 占位符 `{event} {target} {time} {reason} {failures} {action}` |
 | `admins_only` | `true` | 命令仅管理员可用 |
 
 > `_conf_schema.json` 除官方通用字段外还用了 `condition`、`placeholder`、顶层 `min`/`max`、普通项 `collapsed`，这些已用 v4.30.5 WebUI 源码核实支持，但官方文档未列，跨版本升级时需复核。
 
----
+### UMO 与会话绑定
 
-## 安全建议
+平台会话渠道用 `/wd_bind webchat` 把当前会话的 UMO 记下来。绑定信息走官方 KV 存储（key `watchdog.bindings`），首次启动会把旧 `state.json` 里的绑定自动迁移过去。官方 `send-message.html` 提醒：群消息的 `session_id` 会随隔离对话（`unique_session`）开关改变格式，所以绑定时会记录一份开关快照；之后开关变化，发送前会记 WARNING 提示重新 `/wd_bind`。长期绑定优先用私聊会话，**不要把裸群号当发送目标**。
+
+## 📡 多渠道告警
+
+| 渠道 | 必填参数 | 限制 / 备注 |
+| --- | --- | --- |
+| 邮件（推荐） | SMTP 服务器、端口、邮箱账号、授权码、收件人 | SSL 用 465，STARTTLS 用 587；授权码自动掩码，不是登录密码 |
+| Webhook | 地址 | 可对接企业微信/钉钉/飞书机器人或任意接收 POST JSON 的服务；签名密钥可选 |
+| 平台会话 | 目标平台 + UMO（或用 `/wd_bind` 绑定） | v4.30.5 的 `qq_official` **不支持主动消息**，优先选 `webchat` |
+
+`channel_order` 决定按序降级的顺序（同名自动去重）；`dispatch_mode` 可选 `sequential`（首个成功即停，推荐）/ `parallel`（并行广播）；`channel_retries` 控制单渠道失败重试次数。
+
+**渠道启用但必填参数缺失**时发送会自动跳过并记 WARNING，`/wd_status` 显示 `⚠️配置不全:...`，`/wd_test` 会直接列出缺失项。全渠道失败时告警落盘到 `state.json` 的未送达队列，不会丢事件。
+
+## 🔒 安全建议
 
 1. **别把 `admins_only` 关掉**，除非你确定群里没有乐子人——`/wd_off` 可以直接停掉监控。
 2. 邮件授权码在 WebUI 掩码显示，但**明文保存在框架配置文件** `data/config/astrbot_plugin_qq_watchdog_config.json`；提交仓库或截图前先检查。
@@ -198,22 +174,40 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。
 4. 收件人先填自己的邮箱测试，再扩散；告警模板里不要贴敏感信息。
 5. 全渠道失败会落盘未送达告警，定期检查 `state.json` 的 `undelivered` 队列。
 
----
+## ⚠️ 兼容性
 
-## 数据文件
+需要 **AstrBot 4.30.0 或更新版本**（在 4.30.5 上验证），Python 3.10+。被监控端默认是 `aiocqhttp`（OneBot v11）。网络请求全部走异步库（`aiohttp` / `httpx` / `aiosmtplib`），不引入 `requests`。
+
+AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘梨衣」），`aiocqhttp` 是适配器类型名（`meta.name`）——`watch_target` 两者都能填，插件会精确匹配 `meta.id`、再按类型名选第一个实例。填错会导致在线却误判下线，见「常见问题」。
+
+## 📝 使用指令
+
+默认仅管理员可用（`admins_only=true`）。
+
+| 指令 | 描述 |
+| --- | --- |
+| `/wd_status` | 查看被监控端状态、连续失败/成功数、最近探活/告警、渠道健康度 |
+| `/wd_probe` | 立即跑一次真实探活并输出结果（纯诊断，不改状态/不告警） |
+| `/wd_bind <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
+| `/wd_test [渠道]` | 向指定或全部启用渠道发测试告警 |
+| `/wd_mute <分钟>` | 临时静默 N 分钟（0 取消） |
+| `/wd_on` / `/wd_off` | 快速启用 / 停用监控 |
+| `/wd_help` | 命令帮助 |
+
+`/wd_test` 的渠道名支持 `email` / `mail` / `webhook` / `platform` 及中文别名。
+
+**`/wd_probe` 输出什么**：结果（在线/离线）、判定方式（平台实例 get_status / HTTP /get_status / 心跳兜底 / 无可用方式）、耗时、失败原因、当前状态机状态与连续失败/成功数、被监控端实际实例、渠道健康与配置体检。它是**纯诊断**——只调用 `probe.probe()` 读取结果，不推进状态机、不写盘、不触发告警，不会干扰后台连续失败计数，也不会误触发掉线通知。
+
+## 📂 数据文件
 
 ```
 data/plugin_data/astrbot_plugin_qq_watchdog/
 └── state.json      # 状态机快照、最近 100 条事件、未送达告警、旧版 UMO 绑定
 ```
 
-会话绑定等小型键值优先走**官方 KV 存储**（`Star` 继承的 `PluginKVStoreMixin`，key `watchdog.bindings`），首次启动会把旧 `state.json` 里的绑定自动迁移过去，不需要手工操作。数据存储始终位于 `StarTools.get_data_dir(self.name)` 返回的插件数据目录，**不写插件自身目录**，升级/重装不会覆盖。
+会话绑定等小型键值优先走**官方 KV 存储**（`Star` 继承的 `PluginKVStoreMixin`，key `watchdog.bindings`），首次启动自动迁移旧 `state.json` 中的绑定。数据存储始终位于 `StarTools.get_data_dir(self.name)` 返回的插件数据目录，**不写插件自身目录**，升级/重装不会覆盖。删掉 `state.json` 等于「忘掉历史状态」，不影响监控继续运行。
 
-删掉 `state.json` 等于「忘掉历史状态」，不影响监控继续运行。
-
----
-
-## 自测
+## 🧪 自测
 
 ```
 cd astrbot_plugin_qq_watchdog
@@ -222,34 +216,42 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；zip 另用框架 `_PluginUpdater.inspect_plugin_archive` 等做安装包校验。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
----
+## ❓ 常见问题
 
-## 常见问题
+**端在线却一直发掉线邮件？**
+`watch_target` 填的是适配器类型名，但 v4.30.5 多机器人下实例 ID 才是唯一标识。插件会自动把类型名解析到该类型第一个实例；用 `/wd_probe` 看输出里的「被监控端」是不是实际实例 ID，也可以直接填 WebUI 机器人页里的实例 ID。
 
-**端在线却一直发掉线邮件** `watch_target` 填的是适配器类型名，但 v4.30.5 多机器人下实例 ID 才是唯一标识。插件会自动把类型名解析到该类型第一个实例；用 `/wd_probe` 看输出里的「被监控端」是不是实际实例 ID，也可以直接填 WebUI 机器人页里的实例 ID。
+**`SMTPSenderRefused: 502 ...` 是什么问题？**
+一般是 `email_sender` / `email_username` 填成了没有 `@` 的非法地址，或授权码不对。`MAIL FROM` 地址来自发件人/账号，按「三步配好邮件」重填。
 
-**`SMTPSenderRefused: 502 ...`** 一般是 `email_sender` / `email_username` 填成了没有 `@` 的非法地址，或授权码不对。`MAIL FROM` 地址来自发件人/账号，按「三步配好邮件」重填。
+**日志里出现「Webhook 已启用但未填地址」？**
+开关开了但 `webhook_url` 空。填地址或关掉开关即可；该渠道会被自动跳过，不影响其它渠道。
 
-**日志里出现「Webhook 已启用但未填地址」** 开关开了但 `webhook_url` 空。填地址或关掉开关即可；该渠道会被自动跳过，不影响其它渠道。
+**为什么告警被抑制？**
+冷却期（默认 10min）、静默时段或 `/wd_mute` 生效时会记录事件但不重复发送，日志里能看到「告警被抑制」。`/wd_status` 会显示静默截止时间。
 
-**告警被抑制** 冷却期（默认 10min）、静默时段或 `/wd_mute` 生效时会记录事件但不重复发送，日志里能看到「告警被抑制」。`/wd_status` 会显示静默截止时间。
+**从旧版升级后配置丢了？**
+旧版把渠道塞在嵌套 `channels` 里；AstrBot 在插件实例化前会按新 schema 规范化配置并**删掉 schema 外的 `channels` 键**。因此升级前需把旧值迁移到扁平字段，全新安装无此问题，详见「📢 通知」。
 
-**从旧版升级后配置丢了** 旧版把渠道塞在嵌套 `channels` 里；AstrBot 在插件实例化前会按新 schema 规范化配置并**删掉 schema 外的 `channels` 键**。因此升级前需把旧值迁移到扁平字段，全新安装无此问题。
+**WebUI 里配置项文案不随语言切换？**
+`1.2.0` 已补 `.astrbot-plugin/i18n/{zh-CN,en-US}.json`，WebUI 切到英文会显示英文配置文案。
 
-**WebUI 里配置项文案不随语言切换** 1.2.0 已补 `.astrbot-plugin/i18n/{zh-CN,en-US}.json`，WebUI 切到英文会显示英文配置文案。
+## 📜 更新日志
 
----
+当前版本：1.2.0
 
-## 官方规范对齐（1.2.0）
+- 按 AstrBot 官方开发/存储/配置/i18n/发布规范逐条对齐：持久化只用 `data/plugin_data/<plugin_name>/` 与官方 KV，网络请求全异步，配置项支持官方 i18n，插件专属 logger，`support_platforms` 使用官方适配器 ID，`version` 为不带 `v` 前缀的语义化版本。
+- 补充官方 KV 绑定存储与 `unique_session` 快照检测、插件 logo、WebUI 配置文案翻译。
+- 相关整改说明与版本历史见仓库的 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases) 页面。
 
-按 [AstrBot 官方文档](https://docs.astrbot.app/dev/star/plugin-new.html)逐条对齐：持久化只用 `data/plugin_data/<plugin_name>/` 与官方 KV，网络请求全异步（不用 `requests`），提交前跑 ruff，配置项支持官方 i18n，插件专属 logger，`support_platforms` 使用官方适配器 ID，`version` 为不带 `v` 前缀的语义化版本。详见交付说明的合规整改章节。
+## ✨ Star
 
----
+感谢每一位使用、反馈和提交问题的朋友。如果这个插件帮你少熬了一次夜，欢迎点一个 Star。
 
-## 灵感来源与许可
+[![Star History](https://api.star-history.com/svg?repos=listensu/astrbot_plugin_qq_watchdog&type=Date)](https://www.star-history.com/#listensu/astrbot_plugin_qq_watchdog&Date)
 
-- 结构遵循 [AstrBot 插件开发指南](https://docs.astrbot.app/dev/star/plugin-new.html)。
-- 渠道抽象参考常见的 Notifier 接口设计，无外部项目代码直接复制。
-- 本项目源码沿用脚手架的 **AGPL-3.0** 许可（见 `LICENSE`）。
+## 📄 许可证
+
+本项目基于 **AGPL-3.0** 许可证开源（见 `LICENSE`）。
