@@ -46,7 +46,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "最近探活：{last_probe}\n"
             "最近告警：{last_alert}\n"
             "临时静默至：{muted_until}\n"
-            "渠道健康：{channels}"
+            "渠道健康：{channels}\n"
+            "授权码指纹：{fp}"
         ),
         "cmd_probe": (
             "QQ 看门狗 · 即时探测\n"
@@ -72,6 +73,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_off_ok": "监控已停用。",
         "cmd_admin_only": "该命令仅管理员可用。",
         "cmd_usage_bind": "用法：/wd_bind <channel>",
+        "cmd_code_usage": "用法：/wd_code <值>（按 MD5 比对，不回显原值）",
+        "cmd_code_stored": "已按 MD5 存放指纹：{fp}…（原值未保存、未回显）",
+        "cmd_code_match": "匹配：输入值的 MD5 与已存指纹一致（{fp}…）",
+        "cmd_code_mismatch": "不匹配：输入值的 MD5（{fp}…）与已存指纹（{stored}…）不同",
         "cmd_pending": "处理中…",
         "notifier_email_ok": "邮件",
         "notifier_webhook_ok": "Webhook",
@@ -113,7 +118,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Last probe: {last_probe}\n"
             "Last alert: {last_alert}\n"
             "Muted until: {muted_until}\n"
-            "Channels: {channels}"
+            "Channels: {channels}\n"
+            "Secret fingerprint: {fp}"
         ),
         "cmd_probe": (
             "QQ Watchdog · on-demand probe\n"
@@ -139,6 +145,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_off_ok": "Monitoring disabled.",
         "cmd_admin_only": "Admin only.",
         "cmd_usage_bind": "Usage: /wd_bind <channel>",
+        "cmd_code_usage": "Usage: /wd_code <value> (compared by MD5; input is never echoed)",
+        "cmd_code_stored": "MD5 fingerprint stored: {fp}… (raw value not saved or echoed)",
+        "cmd_code_match": "Match: MD5 of input equals stored fingerprint ({fp}…)",
+        "cmd_code_mismatch": "Mismatch: input MD5 ({fp}…) differs from stored ({stored}…)",
         "cmd_pending": "Working…",
         "notifier_email_ok": "Email",
         "notifier_webhook_ok": "Webhook",

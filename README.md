@@ -17,6 +17,7 @@
 | 多机器人实例别认错 | `watch_target` 可填适配器类型名或实例 ID，插件自动解析到实际实例；用 `/wd_probe` 核对 |
 | 配置时不想编辑 JSON | 扁平字段 + 条件显示：打开渠道开关才展开它的参数，授权码字段掩码 |
 | 留下可审计的记录 | `state.json` 存状态快照、最近 100 条事件、未送达告警；会话绑定走官方 KV 存储 |
+| 确认自己填的授权码对不对 | 用户输入的值按 MD5 存放为指纹，`/wd_code <值>` 比对，只显示摘要前 8 位、不回显也不落盘原值 |
 
 > **第一次用？** 装好插件后只需两件事：确认 `watch_target`（一般保持默认 `aiocqhttp` 即可，多实例环境用 `/wd_probe` 核对解析出的实例 ID），再在 WebUI 里打开一个告警渠道并填好参数（推荐邮件，三步就能配好）。然后 `/wd_test email` 验证送达、`/wd_status` 看当前状态。其余阈值都有可用默认值，不需要额外改。
 
@@ -70,7 +71,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 │   ├── platform.py            #   context.send_message（UMO 会话）
 │   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
 │   └── webhook.py             #   通用 Webhook（httpx POST JSON）
-└── tests/                    # 43 条单测
+└── tests/                    # 53 条单测
 ```
 
 网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
@@ -173,6 +174,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 3. **不要把 `qq_official` 当唯一告警渠道**：已核实 v4.30.5 的 `context.send_message` 不支持该平台的主动消息，会返回失败并触发降级。至少配一个邮件或 Webhook。
 4. 收件人先填自己的邮箱测试，再扩散；告警模板里不要贴敏感信息。
 5. 全渠道失败会落盘未送达告警，定期检查 `state.json` 的 `undelivered` 队列。
+6. 插件自身持久化只保留授权码的 MD5 指纹（`watchdog.secret_fingerprint`），不写原值；但**框架配置文件里的明文授权码由 `AstrBotConfig.save_config()` 决定，插件无法加密**，提交仓库或截图前请自行检查。`secret: true` 只是 WebUI 显示掩码。
 
 ## ⚠️ 兼容性
 
@@ -191,12 +193,15 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 | `/wd_bind <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
 | `/wd_test [渠道]` | 向指定或全部启用渠道发测试告警 |
 | `/wd_mute <分钟>` | 临时静默 N 分钟（0 取消） |
+| `/wd_code <值>` | 把输入值按 MD5 与已存指纹比对（未存过时记录摘要），不回显原值 |
 | `/wd_on` / `/wd_off` | 快速启用 / 停用监控 |
 | `/wd_help` | 命令帮助 |
 
 `/wd_test` 的渠道名支持 `email` / `mail` / `webhook` / `platform` 及中文别名。
 
 **`/wd_probe` 输出什么**：结果（在线/离线）、判定方式（平台实例 get_status / HTTP /get_status / 心跳兜底 / 无可用方式）、耗时、失败原因、当前状态机状态与连续失败/成功数、被监控端实际实例、渠道健康与配置体检。它是**纯诊断**——只调用 `probe.probe()` 读取结果，不推进状态机、不写盘、不触发告警，不会干扰后台连续失败计数，也不会误触发掉线通知。
+
+**`/wd_code` 怎么工作**：把用户输入的值算成 32 位小写 MD5 摘要。插件启动时会把当前配置里的邮箱授权码按 MD5 生成指纹，只把**摘要**写入官方 KV（key `watchdog.secret_fingerprint`，KV 不可用时回退 `state.json`）。此后 `/wd_code <值>` 把输入的摘要与已存指纹比对，回复「匹配 / 不匹配」并只给出摘要前 8 位；若尚未记录指纹，则直接把该摘要存入。命令**绝不回显输入原值，也不把原值写入 KV、状态文件、事件日志或日志**；`/wd_status` 里的「授权码指纹」同样只显示前 8 位。MD5 在这里只作比对指纹，不参与 SMTP 认证——授权码原值仍由框架配置提供给发信链路，因此不影响邮件发送。
 
 ## 📂 数据文件
 
@@ -205,18 +210,18 @@ data/plugin_data/astrbot_plugin_qq_watchdog/
 └── state.json      # 状态机快照、最近 100 条事件、未送达告警、旧版 UMO 绑定
 ```
 
-会话绑定等小型键值优先走**官方 KV 存储**（`Star` 继承的 `PluginKVStoreMixin`，key `watchdog.bindings`），首次启动自动迁移旧 `state.json` 中的绑定。数据存储始终位于 `StarTools.get_data_dir(self.name)` 返回的插件数据目录，**不写插件自身目录**，升级/重装不会覆盖。删掉 `state.json` 等于「忘掉历史状态」，不影响监控继续运行。
+会话绑定等小型键值优先走**官方 KV 存储**（`Star` 继承的 `PluginKVStoreMixin`，key `watchdog.bindings`），首次启动自动迁移旧 `state.json` 中的绑定。输入值的 MD5 指纹存于同一 KV 的 `watchdog.secret_fingerprint`（回退时写 `state.json` 的 `secret_fingerprint`），**只存 32 位摘要、不存原值**。数据存储始终位于 `StarTools.get_data_dir(self.name)` 返回的插件数据目录，**不写插件自身目录**，升级/重装不会覆盖。删掉 `state.json` 等于「忘掉历史状态」，不影响监控继续运行。
 
 ## 🧪 自测
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q     # 43 passed
+python -m pytest tests/ -q     # 53 passed
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
 ## ❓ 常见问题
 
@@ -244,6 +249,7 @@ python -m ruff format --check .
 
 - 按 AstrBot 官方开发/存储/配置/i18n/发布规范逐条对齐：持久化只用 `data/plugin_data/<plugin_name>/` 与官方 KV，网络请求全异步，配置项支持官方 i18n，插件专属 logger，`support_platforms` 使用官方适配器 ID，`version` 为不带 `v` 前缀的语义化版本。
 - 补充官方 KV 绑定存储与 `unique_session` 快照检测、插件 logo、WebUI 配置文案翻译。
+- 新增输入值 MD5 指纹存放与 `/wd_code` 校验命令：只存摘要、不回显也不落盘原值（归入本版，版号不变）。
 - 相关整改说明与版本历史见仓库的 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases) 页面。
 
 ## ✨ Star

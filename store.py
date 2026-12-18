@@ -79,6 +79,17 @@ class WatchStore:
         data["bindings"] = bindings
         self.save(data)
 
+    def get_secret_fingerprint(self) -> str:
+        """读取已存的 MD5 指纹（KV 不可用时的回退路径）。"""
+        fp = self.load().get("secret_fingerprint", "")
+        return fp if isinstance(fp, str) else ""
+
+    def set_secret_fingerprint(self, fingerprint: str) -> None:
+        """只写入 32 位摘要，绝不写入用户输入原值。"""
+        data = self.load()
+        data["secret_fingerprint"] = fingerprint
+        self.save(data)
+
     def append_event(self, event: dict[str, Any]) -> None:
         """追加一条事件日志，保留最近 MAX_EVENTS 条。"""
         data = self.load()
@@ -113,4 +124,10 @@ class WatchStore:
 
     @staticmethod
     def _empty() -> dict[str, Any]:
-        return {"state": {}, "bindings": {}, "events": [], "undelivered": []}
+        return {
+            "state": {},
+            "bindings": {},
+            "events": [],
+            "undelivered": [],
+            "secret_fingerprint": "",
+        }

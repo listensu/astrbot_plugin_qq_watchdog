@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
 from datetime import datetime
 from typing import Any
@@ -33,6 +34,21 @@ from .store import WatchStore
 PLUGIN_NAME = "astrbot_plugin_qq_watchdog"
 # 官方 KV 存储（Star 继承的 PluginKVStoreMixin）中绑定记录的 key。
 _KV_BINDINGS_KEY = "watchdog.bindings"
+# 用户输入的敏感值只以 MD5 摘要形式存放，绝不写入原值。
+_KV_SECRET_FP_KEY = "watchdog.secret_fingerprint"
+
+
+def md5_fingerprint(value: str) -> str:
+    """把用户输入的值算成 32 位小写 MD5 摘要；空值返回空串。
+
+    MD5 仅用作"指纹/比对标识"，不是加密也不是安全凭据：
+    SMTP 授权码原值仍由框架配置提供，插件自身落盘只保留该摘要。
+    ``usedforsecurity=False`` 让 FIPS 等禁用 MD5 的环境也能计算指纹。
+    """
+    text = (value or "").strip()
+    if not text:
+        return ""
+    return hashlib.md5(text.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def _now_text() -> str:
@@ -84,6 +100,8 @@ class QQWatchdogPlugin(Star):
         # 会话绑定内存缓存：由官方 KV 存储加载，兼容旧 state.json（见 _load_bindings）。
         self._bindings: dict[str, str] = {}
         self._binding_meta: dict[str, dict[str, Any]] = {}
+        # 用户输入敏感值的 MD5 指纹（只存摘要，不存原值）。
+        self._secret_fp: str = ""
 
         # 一次性迁移：旧嵌套 channels 配置 -> 新扁平字段（保留用户已填参数）。
         self._migrate_legacy_config()
@@ -346,6 +364,44 @@ class QQWatchdogPlugin(Star):
             for channel, umo in self._bindings.items():
                 self.store.set_binding(channel, umo)
 
+    # ------------------------------------------------------------------
+    # 输入值 MD5 指纹：只存摘要，绝不落盘或回显原值
+    # ------------------------------------------------------------------
+    async def _load_secret_fingerprint(self) -> None:
+        """载入已存指纹，并把当前配置里的授权码按 MD5 同步为指纹。
+
+        - 官方 KV 优先，KV 不可用/无记录时回退 ``state.json``。
+        - 配置里授权码为空时保留已存指纹，不清空（避免误删历史记录）。
+        - 只把 32 位摘要写进 KV/state.json；授权码原值始终不落插件数据文件。
+        """
+        stored = ""
+        try:
+            kv = await self.get_kv_data(_KV_SECRET_FP_KEY, None)
+            if isinstance(kv, str):
+                stored = kv
+        except Exception:  # noqa: BLE001 - KV 不可用则回退文件存储
+            pass
+        if not stored:
+            stored = self.store.get_secret_fingerprint()
+        self._secret_fp = stored
+
+        current = md5_fingerprint(str(self._cfg("email_password", "") or ""))
+        if current and current != self._secret_fp:
+            self._secret_fp = current
+            await self._save_secret_fingerprint()
+
+    async def _save_secret_fingerprint(self) -> None:
+        """把摘要写入官方 KV；失败时回退 WatchStore，保证指纹不丢。"""
+        try:
+            await self.put_kv_data(_KV_SECRET_FP_KEY, self._secret_fp)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("写入 MD5 指纹到官方 KV 失败，回退文件存储: %s", exc)
+            self.store.set_secret_fingerprint(self._secret_fp)
+
+    def _fingerprint_short(self) -> str:
+        """只暴露指纹前 8 位用于展示/审计。"""
+        return self._secret_fp[:8] if self._secret_fp else "—"
+
     def _warn_if_session_binding_stale(self, channel: str, umo: str) -> None:
         """隔离对话开关变化会让长期存储的 UMO 失效，提示重新 /wd_bind。"""
         recorded = self._binding_meta.get(channel, {}).get("unique_session")
@@ -417,6 +473,8 @@ class QQWatchdogPlugin(Star):
     async def initialize(self) -> None:
         """启动后台探活任务。"""
         await self._load_bindings()
+        # 把用户输入的授权码按 MD5 同步为指纹（只存摘要）。
+        await self._load_secret_fingerprint()
         self._init_probe()
         self._stop_event.clear()
         if self._task and not self._task.done():
@@ -770,6 +828,7 @@ class QQWatchdogPlugin(Star):
                 last_alert=last_alert,
                 muted_until=muted,
                 channels=ch_text,
+                fp=self._fingerprint_short() + ("…" if self._secret_fp else ""),
             )
         )
 
@@ -930,6 +989,32 @@ class QQWatchdogPlugin(Star):
             else "已取消静默。"
         )
 
+    @filter.command("wd_code")
+    async def cmd_code(self, event: AstrMessageEvent, value: str = "") -> None:
+        """把用户输入的值按 MD5 与已存指纹比对；尚无指纹时记录摘要。
+
+        只输出摘要前 8 位与匹配结论，绝不回显输入原值，也不把原值写入
+        KV / state.json / 事件日志。MD5 仅作指纹，不参与授权码认证。
+        """
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", self._locale(event)))
+            return
+        locale = self._locale(event)
+        raw = (value or "").strip()
+        if not raw:
+            yield event.plain_result(t("cmd_code_usage", locale))
+            return
+        digest = md5_fingerprint(raw)
+        short = digest[:8]
+        if not self._secret_fp:
+            # 首次使用：把用户输入按 MD5 存放（只存摘要）。
+            self._secret_fp = digest
+            await self._save_secret_fingerprint()
+            yield event.plain_result(t("cmd_code_stored", locale, fp=short))
+            return
+        key = "cmd_code_match" if digest == self._secret_fp else "cmd_code_mismatch"
+        yield event.plain_result(t(key, locale, fp=short, stored=self._secret_fp[:8]))
+
     @filter.command("wd_on")
     async def cmd_on(self, event: AstrMessageEvent) -> None:
         """启用监控。"""
@@ -953,7 +1038,7 @@ class QQWatchdogPlugin(Star):
         """列出命令。"""
         yield event.plain_result(
             "/wd_status /wd_probe /wd_bind <渠道> /wd_test [渠道] /wd_mute <分钟> "
-            "/wd_on /wd_off /wd_help"
+            "/wd_code <值> /wd_on /wd_off /wd_help"
         )
 
     # ------------------------------------------------------------------
