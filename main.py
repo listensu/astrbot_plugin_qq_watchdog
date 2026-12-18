@@ -79,13 +79,10 @@ class QQWatchdogPlugin(Star):
         # 一次性迁移：旧嵌套 channels 配置 -> 新扁平字段（保留用户已填参数）。
         self._migrate_legacy_config()
 
-        # 数据目录：FR-7 要求写 data/，用框架提供的插件数据目录。
-        try:
-            data_dir = StarTools.get_data_dir("astrbot_plugin_qq_watchdog")
-        except Exception:  # noqa: BLE001 - 独立环境下回退到本地目录
-            from pathlib import Path
-
-            data_dir = Path(__file__).parent / "_data"
+        # 数据目录：FR-7 要求写 data/，始终使用框架提供的插件数据目录
+        # （data/plugin_data/astrbot_plugin_qq_watchdog/），便于用户数据迁移与审计。
+        # 不做本地目录回退：回退会把状态写进插件自身目录，升级/重装时易丢失且难以追踪。
+        data_dir = StarTools.get_data_dir("astrbot_plugin_qq_watchdog")
         self.store = WatchStore(data_dir)
 
         self.sm = WatchStateMachine()
