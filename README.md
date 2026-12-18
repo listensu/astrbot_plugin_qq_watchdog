@@ -250,6 +250,6 @@ python -m ruff format --check .
 
 ## 灵感来源与许可
 
-- 结构遵循 [AstrBot 插件开发指南](https://docs.astrbot.app/dev/star/plugin-new.html)与官方 helloworld 模板（脚手架保留其 `LICENSE` / `.gitignore`）。
+- 结构遵循 [AstrBot 插件开发指南](https://docs.astrbot.app/dev/star/plugin-new.html)。
 - 渠道抽象参考常见的 Notifier 接口设计，无外部项目代码直接复制。
 - 本项目源码沿用脚手架的 **AGPL-3.0** 许可（见 `LICENSE`）。
