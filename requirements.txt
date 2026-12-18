@@ -1,0 +1,6 @@
+# 依据 AstrBot 插件开发原则：网络请求一律异步，不使用 requests。
+# aiohttp / httpx 由 AstrBot 主环境提供，这里声明以便独立部署时被正确安装。
+aiohttp
+httpx
+# B 类邮件渠道：异步 SMTP 客户端（M1 MVP 必备）。
+aiosmtplib

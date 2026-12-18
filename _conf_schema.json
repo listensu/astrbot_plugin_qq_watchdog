@@ -1,0 +1,233 @@
+{
+  "email_enable": {
+    "description": "① 邮件渠道：启用开关",
+    "type": "bool",
+    "default": false,
+    "hint": "推荐渠道。打开后下方填写 SMTP 参数；关闭则不使用邮件告警。"
+  },
+  "email_smtp_host": {
+    "description": "　└ SMTP 服务器",
+    "type": "string",
+    "default": "",
+    "placeholder": "smtp.qq.com",
+    "hint": "QQ 邮箱填 smtp.qq.com；163 填 smtp.163.com。",
+    "condition": { "email_enable": true }
+  },
+  "email_smtp_port": {
+    "description": "　└ SMTP 端口",
+    "type": "int",
+    "default": 465,
+    "min": 1,
+    "max": 65535,
+    "hint": "SSL 用 465；STARTTLS 用 587。",
+    "condition": { "email_enable": true }
+  },
+  "email_use_ssl": {
+    "description": "　└ 使用 SSL（465）",
+    "type": "bool",
+    "default": true,
+    "hint": "开=SSL(465)；关=STARTTLS(587)。两者只选一种，端口要对应。",
+    "condition": { "email_enable": true }
+  },
+  "email_username": {
+    "description": "　└ 邮箱账号",
+    "type": "string",
+    "default": "",
+    "placeholder": "you@example.com",
+    "hint": "登录邮箱完整地址。",
+    "condition": { "email_enable": true }
+  },
+  "email_password": {
+    "description": "　└ 授权码 / 密码",
+    "type": "string",
+    "default": "",
+    "secret": true,
+    "hint": "QQ/163 邮箱需在网页端生成“授权码”，不是登录密码。输入后自动掩码保存。",
+    "condition": { "email_enable": true }
+  },
+  "email_sender": {
+    "description": "　└ 发件人地址（可留空）",
+    "type": "string",
+    "default": "",
+    "placeholder": "留空则同邮箱账号",
+    "hint": "一般留空即可，默认用上面的邮箱账号作发件人。",
+    "condition": { "email_enable": true }
+  },
+  "email_recipients": {
+    "description": "　└ 收件人",
+    "type": "string",
+    "default": "",
+    "placeholder": "a@example.com, b@example.com",
+    "hint": "多个收件人用英文逗号分隔。建议先发给自己的邮箱测试，并留意垃圾箱。",
+    "condition": { "email_enable": true }
+  },
+  "webhook_enable": {
+    "description": "② Webhook 渠道：启用开关",
+    "type": "bool",
+    "default": false,
+    "hint": "可对接企业微信/钉钉/飞书机器人或任意接收 POST JSON 的服务。可与其他渠道同时启用。"
+  },
+  "webhook_url": {
+    "description": "　└ Webhook 地址",
+    "type": "string",
+    "default": "",
+    "placeholder": "https://...",
+    "hint": "填写机器人 Webhook 完整 URL。",
+    "condition": { "webhook_enable": true }
+  },
+  "webhook_secret": {
+    "description": "　└ 签名密钥（可留空）",
+    "type": "string",
+    "default": "",
+    "secret": true,
+    "hint": "部分平台(钉钉/飞书)需要加签密钥；不需要则留空。",
+    "condition": { "webhook_enable": true }
+  },
+  "platform_enable": {
+    "description": "③ 平台会话渠道：启用开关",
+    "type": "bool",
+    "default": false,
+    "hint": "把告警发到某个会话。注意：v4.30.5 的 qq_official 不支持主动消息，建议优先用邮件/Webhook。"
+  },
+  "platform_channel": {
+    "description": "　└ 目标平台",
+    "type": "string",
+    "default": "webchat",
+    "options": ["webchat", "qq_official"],
+    "hint": "选 webchat(WebUI 聊天)或 qq_official(官方QQ，主动消息受限)。",
+    "condition": { "platform_enable": true }
+  },
+  "platform_umo": {
+    "description": "　└ 会话标识 UMO（可留空）",
+    "type": "string",
+    "default": "",
+    "hint": "留空则使用 /wd_bind 在当前会话绑定的目标。",
+    "condition": { "platform_enable": true }
+  },
+  "channel_order": {
+    "description": "渠道优先级（按顺序降级）",
+    "type": "list",
+    "default": ["email", "webhook", "platform"],
+    "options": ["email", "webhook", "platform"],
+    "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。email=邮件，webhook=Webhook，platform=平台会话。"
+  },
+  "dispatch_mode": {
+    "description": "分发策略",
+    "type": "string",
+    "default": "sequential",
+    "options": ["sequential", "parallel"],
+    "hint": "sequential=按序降级(推荐，省资源)；parallel=同时发到所有已启用渠道。"
+  },
+  "channel_retries": {
+    "description": "单渠道失败重试次数",
+    "type": "int",
+    "default": 2,
+    "min": 0,
+    "max": 10,
+    "hint": "某渠道发送失败时最多重试几次。"
+  },
+  "watch_target": {
+    "description": "被监控端（适配器类型或机器人实例 ID）",
+    "type": "string",
+    "default": "aiocqhttp",
+    "hint": "默认 aiocqhttp(OneBot v11)。可填适配器类型名(自动选中该类型第一个机器人)，也可填 WebUI 机器人页里的实例 ID(如「绘梨衣」)；填错会导致误判下线，用 /wd_probe 可核对实际解析值。"
+  },
+  "enabled": {
+    "description": "启用后台监控",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后看门狗不运行。也可用 /wd_on、/wd_off 命令快速切换。"
+  },
+  "probe_interval": {
+    "description": "探活周期（秒）",
+    "type": "int",
+    "default": 30,
+    "min": 5,
+    "hint": "多久检查一次被监控端。首条告警时间 ≈ 周期 × 连续失败阈值。",
+    "collapsed": true
+  },
+  "offline_threshold": {
+    "description": "连续失败多少次判定掉线（防抖）",
+    "type": "int",
+    "default": 3,
+    "min": 1,
+    "hint": "避免单次抖动误报。默认 3 次。",
+    "collapsed": true
+  },
+  "online_threshold": {
+    "description": "连续成功多少次判定恢复",
+    "type": "int",
+    "default": 2,
+    "min": 1,
+    "hint": "默认 2 次。",
+    "collapsed": true
+  },
+  "alert_cooldown": {
+    "description": "告警冷却（秒）",
+    "type": "int",
+    "default": 600,
+    "min": 0,
+    "hint": "告警后这段时间内重复失败只记录、不重复打扰。默认 600 秒(10 分钟)。",
+    "collapsed": true
+  },
+  "heartbeat_timeout": {
+    "description": "心跳兜底超时（秒）",
+    "type": "int",
+    "default": 120,
+    "min": 0,
+    "hint": "超过该时间未收到被监控端消息视为可疑；0=禁用。",
+    "collapsed": true
+  },
+  "probe_timeout": {
+    "description": "单次探活网络超时（秒）",
+    "type": "int",
+    "default": 5,
+    "min": 1,
+    "hint": "单次网络请求的最长等待时间。",
+    "collapsed": true
+  },
+  "http_status_url": {
+    "description": "协议端 HTTP /get_status 地址",
+    "type": "string",
+    "default": "",
+    "placeholder": "http://127.0.0.1:5700/get_status",
+    "hint": "可选。填写后多一种探活方式；留空则只用平台接口+心跳。",
+    "collapsed": true
+  },
+  "quiet_hours": {
+    "description": "静默时段",
+    "type": "string",
+    "default": "",
+    "placeholder": "23:00-07:00",
+    "hint": "如 23:00-07:00，期间不发告警；留空表示不启用。",
+    "collapsed": true
+  },
+  "quiet_urgent_exception": {
+    "description": "静默期内允许紧急告警",
+    "type": "bool",
+    "default": true,
+    "hint": "掉线告警视为紧急，静默期内仍发送。",
+    "collapsed": true
+  },
+  "alert_template": {
+    "description": "掉线告警模板",
+    "type": "text",
+    "default": "【QQ 端掉线告警】\n事件：{event}\n被监控端：{target}\n时间：{time}\n连续失败：{failures} 次\n最后错误：{reason}\n建议操作：{action}",
+    "hint": "可用占位符：{event} {target} {time} {reason} {failures} {action}",
+    "collapsed": true
+  },
+  "recover_template": {
+    "description": "恢复通知模板",
+    "type": "text",
+    "default": "【QQ 端恢复通知】\n事件：{event}\n被监控端：{target}\n时间：{time}\n建议操作：{action}",
+    "hint": "占位符同上。",
+    "collapsed": true
+  },
+  "admins_only": {
+    "description": "命令仅管理员可用",
+    "type": "bool",
+    "default": true,
+    "hint": "建议开启，避免普通成员误操作。",
+    "collapsed": true
+  }
+}
