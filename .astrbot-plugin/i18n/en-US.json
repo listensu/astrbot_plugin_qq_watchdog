@@ -1,0 +1,133 @@
+{
+  "metadata": {
+    "display_name": "QQ Watchdog",
+    "short_desc": "QQ adapter outage detection & multi-channel alerts (state machine + debounce + email/Webhook)",
+    "desc": "Monitors QQ (OneBot v11) adapter status and sends alerts over multiple channels on outage or recovery."
+  },
+  "config": {
+    "email_enable": {
+      "description": "1. Email channel: enable",
+      "hint": "Recommended channel. Turn on to fill in SMTP settings below; off disables email alerts."
+    },
+    "email_smtp_host": {
+      "description": "  └ SMTP server",
+      "hint": "Use smtp.qq.com for QQ Mail; smtp.163.com for 163."
+    },
+    "email_smtp_port": {
+      "description": "  └ SMTP port",
+      "hint": "465 for SSL; 587 for STARTTLS."
+    },
+    "email_use_ssl": {
+      "description": "  └ Use SSL (465)",
+      "hint": "On = SSL (465); off = STARTTLS (587). Choose one and match the port."
+    },
+    "email_username": {
+      "description": "  └ Email account",
+      "hint": "Full email address used to log in."
+    },
+    "email_password": {
+      "description": "  └ App password / password",
+      "hint": "QQ/163 Mail requires an app password generated on the web, not the login password. Masked automatically."
+    },
+    "email_sender": {
+      "description": "  └ Sender address (optional)",
+      "hint": "Usually leave empty; defaults to the email account above."
+    },
+    "email_recipients": {
+      "description": "  └ Recipients",
+      "hint": "Separate multiple recipients with commas. Test with your own mailbox first and check the spam folder."
+    },
+    "webhook_enable": {
+      "description": "2. Webhook channel: enable",
+      "hint": "Works with WeCom/DingTalk/Lark bots or any endpoint accepting POST JSON. Can be combined with other channels."
+    },
+    "webhook_url": {
+      "description": "  └ Webhook URL",
+      "hint": "Full URL of the bot webhook."
+    },
+    "webhook_secret": {
+      "description": "  └ Signing secret (optional)",
+      "hint": "Required by some platforms (DingTalk/Lark) for signed requests; leave empty otherwise."
+    },
+    "platform_enable": {
+      "description": "3. Platform session channel: enable",
+      "hint": "Send alerts to a chat session. Note: qq_official in v4.30.5 does not support proactive messages; prefer email/Webhook."
+    },
+    "platform_channel": {
+      "description": "  └ Target platform",
+      "hint": "webchat (WebUI chat) or qq_official (official QQ, proactive messages limited)."
+    },
+    "platform_umo": {
+      "description": "  └ Session UMO (optional)",
+      "hint": "Leave empty to use the session bound by /wd_bind."
+    },
+    "channel_order": {
+      "description": "Channel priority (failover order)",
+      "hint": "With sequential mode, channels are tried top-down and stop at the first success. email=mail, webhook=Webhook, platform=chat session."
+    },
+    "dispatch_mode": {
+      "description": "Dispatch strategy",
+      "hint": "sequential = failover (recommended, saves resources); parallel = send to every enabled channel at once."
+    },
+    "channel_retries": {
+      "description": "Retries per channel",
+      "hint": "Max retries when a channel fails."
+    },
+    "watch_target": {
+      "description": "Monitored adapter (type or instance ID)",
+      "hint": "Default aiocqhttp (OneBot v11). Enter an adapter type (first instance of that type) or an instance ID from the WebUI bots page; a wrong value causes false offline alerts. Use /wd_probe to verify."
+    },
+    "enabled": {
+      "description": "Enable background monitoring",
+      "hint": "Turn off to stop the watchdog. Also togglable with /wd_on and /wd_off."
+    },
+    "probe_interval": {
+      "description": "Probe interval (seconds)",
+      "hint": "How often to check the adapter. First alert ≈ interval × failure threshold."
+    },
+    "offline_threshold": {
+      "description": "Consecutive failures before offline (debounce)",
+      "hint": "Avoid false alerts from a single hiccup. Default 3."
+    },
+    "online_threshold": {
+      "description": "Consecutive successes before recovery",
+      "hint": "Default 2."
+    },
+    "alert_cooldown": {
+      "description": "Alert cooldown (seconds)",
+      "hint": "Repeated failures within this window are logged but not re-sent. Default 600s (10 min)."
+    },
+    "heartbeat_timeout": {
+      "description": "Heartbeat fallback timeout (seconds)",
+      "hint": "No message from the monitored adapter for this long is treated as suspect; 0 disables."
+    },
+    "probe_timeout": {
+      "description": "Per-probe network timeout (seconds)",
+      "hint": "Max wait for a single network request."
+    },
+    "http_status_url": {
+      "description": "Adapter HTTP /get_status URL",
+      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only."
+    },
+    "quiet_hours": {
+      "description": "Quiet hours",
+      "hint": "e.g. 23:00-07:00, no alerts during this window; empty disables."
+    },
+    "quiet_urgent_exception": {
+      "description": "Allow urgent alerts during quiet hours",
+      "hint": "Outage alerts are urgent and still sent during quiet hours."
+    },
+    "alert_template": {
+      "description": "Outage alert template",
+      "hint": "Placeholders: {event} {target} {time} {reason} {failures} {action}"
+    },
+    "recover_template": {
+      "description": "Recovery notice template",
+      "hint": "Same placeholders as above."
+    },
+    "admins_only": {
+      "description": "Admin-only commands",
+      "hint": "Recommended to prevent regular members from misusing commands."
+    }
+  }
+}

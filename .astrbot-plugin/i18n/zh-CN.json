@@ -1,0 +1,133 @@
+{
+  "metadata": {
+    "display_name": "QQ 看门狗",
+    "short_desc": "QQ 端掉线检测与多渠道告警（状态机 + 防抖 + 邮件/Webhook）",
+    "desc": "监控 QQ(OneBot v11) 平台端在线状态，掉线/恢复时通过多渠道告警。"
+  },
+  "config": {
+    "email_enable": {
+      "description": "① 邮件渠道：启用开关",
+      "hint": "推荐渠道。打开后下方填写 SMTP 参数；关闭则不使用邮件告警。"
+    },
+    "email_smtp_host": {
+      "description": "　└ SMTP 服务器",
+      "hint": "QQ 邮箱填 smtp.qq.com；163 填 smtp.163.com。"
+    },
+    "email_smtp_port": {
+      "description": "　└ SMTP 端口",
+      "hint": "SSL 用 465；STARTTLS 用 587。"
+    },
+    "email_use_ssl": {
+      "description": "　└ 使用 SSL（465）",
+      "hint": "开=SSL(465)；关=STARTTLS(587)。两者只选一种，端口要对应。"
+    },
+    "email_username": {
+      "description": "　└ 邮箱账号",
+      "hint": "登录邮箱完整地址。"
+    },
+    "email_password": {
+      "description": "　└ 授权码 / 密码",
+      "hint": "QQ/163 邮箱需在网页端生成“授权码”，不是登录密码。输入后自动掩码保存。"
+    },
+    "email_sender": {
+      "description": "　└ 发件人地址（可留空）",
+      "hint": "一般留空即可，默认用上面的邮箱账号作发件人。"
+    },
+    "email_recipients": {
+      "description": "　└ 收件人",
+      "hint": "多个收件人用英文逗号分隔。建议先发给自己的邮箱测试，并留意垃圾箱。"
+    },
+    "webhook_enable": {
+      "description": "② Webhook 渠道：启用开关",
+      "hint": "可对接企业微信/钉钉/飞书机器人或任意接收 POST JSON 的服务。可与其他渠道同时启用。"
+    },
+    "webhook_url": {
+      "description": "　└ Webhook 地址",
+      "hint": "填写机器人 Webhook 完整 URL。"
+    },
+    "webhook_secret": {
+      "description": "　└ 签名密钥（可留空）",
+      "hint": "部分平台(钉钉/飞书)需要加签密钥；不需要则留空。"
+    },
+    "platform_enable": {
+      "description": "③ 平台会话渠道：启用开关",
+      "hint": "把告警发到某个会话。注意：v4.30.5 的 qq_official 不支持主动消息，建议优先用邮件/Webhook。"
+    },
+    "platform_channel": {
+      "description": "　└ 目标平台",
+      "hint": "选 webchat(WebUI 聊天)或 qq_official(官方QQ，主动消息受限)。"
+    },
+    "platform_umo": {
+      "description": "　└ 会话标识 UMO（可留空）",
+      "hint": "留空则使用 /wd_bind 在当前会话绑定的目标。"
+    },
+    "channel_order": {
+      "description": "渠道优先级（按顺序降级）",
+      "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。email=邮件，webhook=Webhook，platform=平台会话。"
+    },
+    "dispatch_mode": {
+      "description": "分发策略",
+      "hint": "sequential=按序降级(推荐，省资源)；parallel=同时发到所有已启用渠道。"
+    },
+    "channel_retries": {
+      "description": "单渠道失败重试次数",
+      "hint": "某渠道发送失败时最多重试几次。"
+    },
+    "watch_target": {
+      "description": "被监控端（适配器类型或机器人实例 ID）",
+      "hint": "默认 aiocqhttp(OneBot v11)。可填适配器类型名(自动选中该类型第一个机器人)，也可填 WebUI 机器人页里的实例 ID(如「绘梨衣」)；填错会导致误判下线，用 /wd_probe 可核对实际解析值。"
+    },
+    "enabled": {
+      "description": "启用后台监控",
+      "hint": "关闭后看门狗不运行。也可用 /wd_on、/wd_off 命令快速切换。"
+    },
+    "probe_interval": {
+      "description": "探活周期（秒）",
+      "hint": "多久检查一次被监控端。首条告警时间 ≈ 周期 × 连续失败阈值。"
+    },
+    "offline_threshold": {
+      "description": "连续失败多少次判定掉线（防抖）",
+      "hint": "避免单次抖动误报。默认 3 次。"
+    },
+    "online_threshold": {
+      "description": "连续成功多少次判定恢复",
+      "hint": "默认 2 次。"
+    },
+    "alert_cooldown": {
+      "description": "告警冷却（秒）",
+      "hint": "告警后这段时间内重复失败只记录、不重复打扰。默认 600 秒(10 分钟)。"
+    },
+    "heartbeat_timeout": {
+      "description": "心跳兜底超时（秒）",
+      "hint": "超过该时间未收到被监控端消息视为可疑；0=禁用。"
+    },
+    "probe_timeout": {
+      "description": "单次探活网络超时（秒）",
+      "hint": "单次网络请求的最长等待时间。"
+    },
+    "http_status_url": {
+      "description": "协议端 HTTP /get_status 地址",
+      "hint": "可选。填写后多一种探活方式；留空则只用平台接口+心跳。"
+    },
+    "quiet_hours": {
+      "description": "静默时段",
+      "hint": "如 23:00-07:00，期间不发告警；留空表示不启用。"
+    },
+    "quiet_urgent_exception": {
+      "description": "静默期内允许紧急告警",
+      "hint": "掉线告警视为紧急，静默期内仍发送。"
+    },
+    "alert_template": {
+      "description": "掉线告警模板",
+      "hint": "可用占位符：{event} {target} {time} {reason} {failures} {action}"
+    },
+    "recover_template": {
+      "description": "恢复通知模板",
+      "hint": "占位符同上。"
+    },
+    "admins_only": {
+      "description": "命令仅管理员可用",
+      "hint": "建议开启，避免普通成员误操作。"
+    }
+  }
+}

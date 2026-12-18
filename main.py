@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from astrbot.api import AstrBotConfig, logger
+from astrbot.api import AstrBotConfig
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools
 
@@ -28,6 +28,11 @@ from .notifiers import BaseNotifier, EmailNotifier, PlatformNotifier, WebhookNot
 from .probe import PlatformProbe
 from .state_machine import WatchStateMachine
 from .store import WatchStore
+
+
+PLUGIN_NAME = "astrbot_plugin_qq_watchdog"
+# 官方 KV 存储（Star 继承的 PluginKVStoreMixin）中绑定记录的 key。
+_KV_BINDINGS_KEY = "watchdog.bindings"
 
 
 def _now_text() -> str:
@@ -68,21 +73,28 @@ class QQWatchdogPlugin(Star):
     """QQ 看门狗插件主类。"""
 
     def __init__(self, context: Context, config: AstrBotConfig | None = None) -> None:
-        super().__init__(context, config=config)
+        # 官方写法：super().__init__(context) 后自行持有 config（Star.__init__ 忽略 config 参数）。
+        super().__init__(context)
         self.context = context
         # 框架总会注入插件 config；独立测试时可注入轻量 dict 适配器。
         # 绝不用 AstrBotConfig() 无参构造兜底——那会读写全局默认配置，产生副作用。
         self.config = config if config is not None else {}
         self._task: asyncio.Task | None = None
         self._stop_event = asyncio.Event()
+        # 会话绑定内存缓存：由官方 KV 存储加载，兼容旧 state.json（见 _load_bindings）。
+        self._bindings: dict[str, str] = {}
+        self._binding_meta: dict[str, dict[str, Any]] = {}
 
         # 一次性迁移：旧嵌套 channels 配置 -> 新扁平字段（保留用户已填参数）。
         self._migrate_legacy_config()
 
-        # 数据目录：FR-7 要求写 data/，始终使用框架提供的插件数据目录
-        # （data/plugin_data/astrbot_plugin_qq_watchdog/），便于用户数据迁移与审计。
-        # 不做本地目录回退：回退会把状态写进插件自身目录，升级/重装时易丢失且难以追踪。
-        data_dir = StarTools.get_data_dir("astrbot_plugin_qq_watchdog")
+        # 数据目录：FR-7 与官方「存储大文件规范」要求写
+        # data/plugin_data/<plugin_name>/，始终使用 StarTools.get_data_dir。
+        # 参数优先用框架注入的 self.name（star_manager 在实例化前 setattr 注入，
+        # 值等于 metadata.name）；独立实例化（单测）无注入时用模块常量兜底，
+        # 仍走同一 API，绝不回退到插件自身目录。
+        plugin_name = getattr(self, "name", None) or PLUGIN_NAME
+        data_dir = StarTools.get_data_dir(plugin_name)
         self.store = WatchStore(data_dir)
 
         self.sm = WatchStateMachine()
@@ -109,7 +121,7 @@ class QQWatchdogPlugin(Star):
             if callable(save):
                 save()
         except Exception as exc:  # noqa: BLE001
-            logger.warning("[qq_watchdog] 保存配置失败: %s", exc)
+            self.logger.warning("保存配置失败: %s", exc)
 
     def _migrate_legacy_config(self) -> None:
         """把旧版嵌套 channels 配置迁移到新版扁平字段（一次性、幂等）。
@@ -170,9 +182,9 @@ class QQWatchdogPlugin(Star):
             save = getattr(self.config, "save_config", None)
             if callable(save):
                 save()
-            logger.info("[qq_watchdog] 已将旧版渠道配置迁移到新版扁平字段")
+            self.logger.info("已将旧版渠道配置迁移到新版扁平字段")
         except Exception as exc:  # noqa: BLE001
-            logger.warning("[qq_watchdog] 旧配置迁移失败(将按原样继续): %s", exc)
+            self.logger.warning("旧配置迁移失败(将按原样继续): %s", exc)
 
     def _channels_cfg(self) -> dict[str, Any]:
         """返回统一 channels 结构供渠道构造/命令使用。
@@ -260,6 +272,95 @@ class QQWatchdogPlugin(Star):
             ch_text += " ⚠️配置不全:" + ",".join(warnings)
         return ch_text
 
+    # ------------------------------------------------------------------
+    # 会话绑定：官方 KV 存储 + 隔离对话(unique_session)稳定性检测
+    # ------------------------------------------------------------------
+    def _unique_session_enabled(self, umo: str) -> bool | None:
+        """读取当前会话生效的隔离对话开关；框架不可用时返回 None。
+
+        官方 send-message.html 警告：群消息 session_id 会随
+        ``platform_settings.unique_session`` 开关改变格式。
+        """
+        try:
+            get_config = getattr(self.context, "get_config", None)
+            cfg = get_config(umo) if callable(get_config) else None
+            ps = cfg.get("platform_settings", {}) if cfg is not None else {}
+            if isinstance(ps, dict) and "unique_session" in ps:
+                return bool(ps["unique_session"])
+        except Exception:  # noqa: BLE001 - 读取失败不影响主流程
+            pass
+        return None
+
+    async def _load_bindings(self) -> None:
+        """从官方 KV 存储载入绑定，兼容旧 state.json 并一次性迁移。
+
+        官方 KV（Star 继承的 PluginKVStoreMixin）用于"配置信息或临时数据"；
+        状态快照 / 事件日志 / 未送达告警仍由 WatchStore 落在
+        ``data/plugin_data/<name>/`` 大文件目录。独立实例化（单测）未注入
+        plugin_id、KV 不可用时静默回退到 state.json。
+        """
+        bindings: dict[str, str] = {}
+        meta: dict[str, dict[str, Any]] = {}
+        kv: Any = None
+        try:
+            kv = await self.get_kv_data(_KV_BINDINGS_KEY, None)
+        except Exception:  # noqa: BLE001 - KV 不可用则回退文件存储
+            pass
+        if isinstance(kv, dict):
+            for channel, rec in kv.items():
+                if isinstance(rec, dict):
+                    umo = str(rec.get("umo", "") or "")
+                    if umo:
+                        bindings[str(channel)] = umo
+                        meta[str(channel)] = {
+                            k: v for k, v in rec.items() if k != "umo"
+                        }
+                elif isinstance(rec, str) and rec:
+                    bindings[str(channel)] = rec
+
+        migrated = False
+        for channel, umo in self.store.get_bindings().items():
+            if channel not in bindings:
+                bindings[channel] = umo
+                meta[channel] = {
+                    "unique_session": self._unique_session_enabled(umo),
+                    "ts": time.time(),
+                }
+                migrated = True
+        self._bindings = bindings
+        self._binding_meta = meta
+        if migrated:
+            await self._save_bindings()
+
+    async def _save_bindings(self) -> None:
+        """把绑定记录写入官方 KV；失败时回退 WatchStore，保证功能不丢。"""
+        records: dict[str, Any] = {}
+        for channel, umo in self._bindings.items():
+            rec: dict[str, Any] = {"umo": umo}
+            rec.update(self._binding_meta.get(channel, {}))
+            records[channel] = rec
+        try:
+            await self.put_kv_data(_KV_BINDINGS_KEY, records)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("写入官方 KV 失败，回退文件存储: %s", exc)
+            for channel, umo in self._bindings.items():
+                self.store.set_binding(channel, umo)
+
+    def _warn_if_session_binding_stale(self, channel: str, umo: str) -> None:
+        """隔离对话开关变化会让长期存储的 UMO 失效，提示重新 /wd_bind。"""
+        recorded = self._binding_meta.get(channel, {}).get("unique_session")
+        if recorded is None:
+            return
+        current = self._unique_session_enabled(umo)
+        if current is not None and bool(current) != bool(recorded):
+            self.logger.warning(
+                "会话 %s 的隔离对话(unique_session)开关已变化(%s -> %s)，"
+                "绑定的 UMO 可能失效，请在目标会话重新执行 /wd_bind",
+                channel,
+                recorded,
+                current,
+            )
+
     def _resolve_platform_id(self) -> str:
         """把 watch_target 解析为实际的平台实例 ID。
 
@@ -286,15 +387,15 @@ class QQWatchdogPlugin(Star):
                 return target
         for pid, name in metas:
             if name == target:
-                logger.info(
-                    "[qq_watchdog] watch_target '%s' 是适配器类型，已解析到平台实例 '%s'",
+                self.logger.info(
+                    "watch_target '%s' 是适配器类型，已解析到平台实例 '%s'",
                     target,
                     pid,
                 )
                 return pid
         if metas:
-            logger.warning(
-                "[qq_watchdog] watch_target '%s' 未匹配到平台实例；现有实例: %s",
+            self.logger.warning(
+                "watch_target '%s' 未匹配到平台实例；现有实例: %s",
                 target,
                 ", ".join(pid for pid, _ in metas) or "none",
             )
@@ -315,13 +416,14 @@ class QQWatchdogPlugin(Star):
     # ------------------------------------------------------------------
     async def initialize(self) -> None:
         """启动后台探活任务。"""
+        await self._load_bindings()
         self._init_probe()
         self._stop_event.clear()
         if self._task and not self._task.done():
             self._task.cancel()
         self._task = asyncio.create_task(self._watch_loop(), name="qq-watchdog")
-        logger.info(
-            "[qq_watchdog] 已启动监控：target=%s interval=%ss",
+        self.logger.info(
+            "已启动监控：target=%s interval=%ss",
             self._cfg("watch_target", "aiocqhttp"),
             self._cfg("probe_interval", 30),
         )
@@ -336,7 +438,7 @@ class QQWatchdogPlugin(Star):
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
             self._task = None
-        logger.info("[qq_watchdog] 监控已停止")
+        self.logger.info("监控已停止")
 
     async def _watch_loop(self) -> None:
         """周期探活主循环：单次异常不影响下一轮（FR-8.1）。"""
@@ -350,9 +452,7 @@ class QQWatchdogPlugin(Star):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
-                logger.error(
-                    "[qq_watchdog] 探活周期异常: %s: %s", type(exc).__name__, exc
-                )
+                self.logger.error("探活周期异常: %s: %s", type(exc).__name__, exc)
             try:
                 await asyncio.wait_for(self._stop_event.wait(), timeout=interval)
             except asyncio.TimeoutError:
@@ -374,15 +474,15 @@ class QQWatchdogPlugin(Star):
         )
 
         if transition.changed:
-            logger.info(
-                "[qq_watchdog] 状态 %s -> %s（%s, method=%s）",
+            self.logger.info(
+                "状态 %s -> %s（%s, method=%s）",
                 transition.previous.value,
                 transition.state.value,
                 "fail=%d" % self.sm.snapshot.fail_streak,
                 result.method,
             )
         if transition.suppressed:
-            logger.info("[qq_watchdog] 告警被抑制（冷却/静默）")
+            self.logger.info("告警被抑制（冷却/静默）")
 
         # 持久化快照（每次探活都写，保证 last_probe 等字段最新）。
         self.store.set_state(self.sm.snapshot.to_dict())
@@ -404,15 +504,24 @@ class QQWatchdogPlugin(Star):
     # 告警渲染与分发
     # ------------------------------------------------------------------
     async def _render_alert(
-        self, event: str, *, failures: int = 0, reason: str = ""
+        self,
+        event: str,
+        *,
+        umo: str | None = None,
+        failures: int = 0,
+        reason: str = "",
     ) -> tuple[str, str]:
-        """渲染标题与正文。event: offline / recover / test。"""
+        """渲染标题与正文。event: offline / recover / test。
+
+        按官方 i18n 规范，语言查询传入 UMO 以读取会话实际生效的配置；
+        后台告警没有消息会话时回退到默认配置。
+        """
         locale = "zh-CN"
         try:
             # Context.get_locale 是 async 协程，必须 await。
             get_locale = getattr(self.context, "get_locale", None)
             if callable(get_locale):
-                locale = (await get_locale()) or "zh-CN"
+                locale = (await get_locale(umo)) or "zh-CN"
         except Exception:  # noqa: BLE001
             pass
         target = str(self._cfg("watch_target", "aiocqhttp"))
@@ -467,7 +576,7 @@ class QQWatchdogPlugin(Star):
         order = self._cfg("channel_order", ["email", "webhook", "platform"])
         if not isinstance(order, list) or not order:
             order = ["email", "webhook", "platform"]
-        bindings = self.store.get_bindings()
+        bindings = self._bindings or self.store.get_bindings()
         result: list[BaseNotifier] = []
         seen: set[str] = set()  # 重复添加防护：同一渠道只构造一次
 
@@ -517,8 +626,8 @@ class QQWatchdogPlugin(Star):
                     if not val
                 ]
                 if missing:
-                    logger.warning(
-                        "[qq_watchdog] 邮件渠道已启用但缺少参数(%s)，跳过发送",
+                    self.logger.warning(
+                        "邮件渠道已启用但缺少参数(%s)，跳过发送",
                         "、".join(missing),
                     )
                     continue
@@ -538,15 +647,16 @@ class QQWatchdogPlugin(Star):
                 # 两者都走 context.send_message；UMO 来自 /wd_bind 绑定。
                 umo = str(sub.get("umo", "") or bindings.get(name, ""))
                 if not umo:
-                    logger.warning(
-                        "[qq_watchdog] 平台渠道 %s 已启用但未绑定会话(umo)，跳过", name
+                    self.logger.warning(
+                        "平台渠道 %s 已启用但未绑定会话(umo)，跳过", name
                     )
                     continue
+                self._warn_if_session_binding_stale(name, umo)
                 result.append(PlatformNotifier(self.context, name, umo))
             elif name == "webhook":
                 url = str(sub.get("url", "")).strip()
                 if not url:
-                    logger.warning("[qq_watchdog] Webhook 已启用但未填地址，跳过发送")
+                    self.logger.warning("Webhook 已启用但未填地址，跳过发送")
                     continue
                 result.append(
                     WebhookNotifier(
@@ -560,12 +670,13 @@ class QQWatchdogPlugin(Star):
         """渲染并分发一条告警，记录结果；全失败时落盘未送达。"""
         title, body = await self._render_alert(
             event,
+            umo=str(self._cfg("platform_umo", "") or "") or None,
             failures=self.sm.snapshot.fail_streak if event == "offline" else 0,
             reason=self.sm.snapshot.last_error,
         )
         notifiers = self._build_notifiers()
         if not notifiers:
-            logger.warning("[qq_watchdog] 无可用告警渠道，告警未送达")
+            self.logger.warning("无可用告警渠道，告警未送达")
             self.store.append_event(
                 {
                     "kind": "alert",
@@ -596,9 +707,9 @@ class QQWatchdogPlugin(Star):
             self.store.add_undelivered(
                 {"event": event, "title": title, "text": body, "ts": time.time()}
             )
-            logger.error("[qq_watchdog] 所有渠道均发送失败，告警已本地记录")
+            self.logger.error("所有渠道均发送失败，告警已本地记录")
         else:
-            logger.info("[qq_watchdog] 告警已送达: %s", ", ".join(result.delivered))
+            self.logger.info("告警已送达: %s", ", ".join(result.delivered))
 
     # ------------------------------------------------------------------
     # 心跳兜底：监听被监控端消息
@@ -726,6 +837,13 @@ class QQWatchdogPlugin(Star):
             )
             return
         umo = event.unified_msg_origin
+        self._bindings[channel] = umo
+        self._binding_meta[channel] = {
+            "unique_session": self._unique_session_enabled(umo),
+            "ts": time.time(),
+        }
+        await self._save_bindings()
+        # 同步保留一份到 state.json：兼容未启用 KV 的环境与旧版读取路径。
         self.store.set_binding(channel, umo)
         # 写回 umo：新配置(扁平)写 platform_umo；旧配置(嵌套)写 channels[channel].umo。
         try:
@@ -742,7 +860,7 @@ class QQWatchdogPlugin(Star):
                     sub["umo"] = umo
                     self._set_cfg("channels", ch_cfg)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("[qq_watchdog] 写回 umo 到配置失败: %s", exc)
+            self.logger.warning("写回 umo 到配置失败: %s", exc)
         yield event.plain_result(t("cmd_bind_ok", self._locale(event), channel=channel))
 
     @filter.command("wd_test")
@@ -774,7 +892,7 @@ class QQWatchdogPlugin(Star):
                 channels=", ".join(n.name for n in notifiers),
             )
         )
-        title, body = await self._render_alert("test")
+        title, body = await self._render_alert("test", umo=event.unified_msg_origin)
         result = await dispatch(
             notifiers,
             title,

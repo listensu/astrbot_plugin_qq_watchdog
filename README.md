@@ -2,7 +2,7 @@
 
 面向运维场景的**平台健康监控与故障告警**插件。默认监控 QQ（OneBot v11 / `aiocqhttp`）平台端的在线状态；确认掉线后，按配置的优先级与策略，通过邮件 / 平台会话 / Webhook 等至少一条可用渠道把告警送达管理员，恢复后再发通知。
 
-> 当前版本：v1.1.3。需求与验收标准见 `../docs/`。
+> 当前版本：1.2.0。需求与验收标准见 `../docs/`。
 
 ## 核心功能
 
@@ -12,10 +12,10 @@
 | 探活 | `probe.py` | 三种方式降级：平台实例 `get_status` → HTTP `/get_status` → 消息心跳兜底；全部异步带超时 |
 | 通知渠道 | `notifiers/` | 统一 `async send(title, text) -> bool`；A 类走 `context.send_message`，B 类邮件/Webhook 直连 |
 | 分发器 | `dispatcher.py` | 按序降级 / 并行广播、单渠道重试、事件去重、全失败落盘 |
-| 持久化 | `store.py` | 状态、UMO 绑定、最近 100 条事件、未送达告警 → `data/plugin_data/astrbot_plugin_qq_watchdog/state.json` |
+| 持久化 | `store.py` | 状态、最近 100 条事件、未送达告警 → `data/plugin_data/astrbot_plugin_qq_watchdog/state.json`；会话绑定走官方 KV 存储（兼容旧 `state.json`） |
 | 命令 | `main.py` | `/wd_status` `/wd_probe` `/wd_bind` `/wd_test` `/wd_mute` `/wd_on` `/wd_off` `/wd_help` |
 | 配置表单 | `_conf_schema.json` | WebUI 可视化配置，密码字段掩码 |
-| 多语言 | `i18n.py` | zh-CN / en-US 告警与回复模板 |
+| 多语言 | `i18n.py` / `.astrbot-plugin/i18n/` | 告警与回复模板（zh-CN / en-US）+ WebUI 配置文案与元数据的官方 i18n 翻译 |
 
 ## 判定逻辑（默认值）
 
@@ -90,7 +90,13 @@
 - **AC7 健壮性**：SMTP 密码填错 → 插件不崩溃、记录 ERROR、降级下一渠道。
 - **AC8 持久化**：重载插件 → 状态与 UMO 绑定不丢失。
 - **⚠️ qq_official 限制**：已核实 AstrBot v4.30.5 的 `context.send_message` **不支持 qq_official 主动消息**。该渠道大概率发送失败并触发降级，请勿把它作为唯一告警渠道；优先用邮件或 Webhook。
-- **UMO 稳定性**：开启隔离会话（`unique_session`）时群会话 UMO 会变化，长期绑定优先私聊会话。
+- **UMO 稳定性**：开启隔离会话（`unique_session`）时群会话 UMO 会变化，长期绑定优先私聊会话。`/wd_bind` 会记录绑定时的开关快照；若之后该开关变化，发送前会记 WARNING 提示在目标会话重新执行 `/wd_bind`（官方 `send-message.html` 的警告）。
+
+## 官方规范对齐说明
+
+- **存储**：状态/事件/告警落 `StarTools.get_data_dir(self.name)` 返回的 `data/plugin_data/<plugin_name>/`；会话绑定等小型键值用官方 KV 存储（`Star` 继承的 `PluginKVStoreMixin`）；不写插件自身目录，不依赖任何本地目录回退。
+- **配置表单字段**：`_conf_schema.json` 除官方通用字段外还使用了 `condition`、`placeholder`、顶层 `min`/`max`、普通项 `collapsed` 等字段。这些已用 AstrBot v4.30.5 WebUI 源码（`AstrBotConfigV4.vue` / `ConfigItemRenderer.vue`）核实支持，但官方文档未列，属实现细节依赖；跨版本升级时需复核。
+- **日志与语言**：使用框架注入的 `self.logger`（插件专属 logger）；语言查询按官方 i18n 规范传入 UMO。
 
 ## 运行测试
 
