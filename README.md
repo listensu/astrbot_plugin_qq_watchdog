@@ -247,6 +247,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 平台实例解析提示降噪：后台探活与消息心跳不再每轮重复打印「watch_target 已解析到平台实例」日志，仅在首次解析或目标实例变化时提示一次（归入本版预存，版号不变）。
 - 按 AstrBot 官方开发/存储/配置/i18n/发布规范逐条对齐：持久化只用 `data/plugin_data/<plugin_name>/` 与官方 KV，网络请求全异步，配置项支持官方 i18n，插件专属 logger，`support_platforms` 使用官方适配器 ID，`version` 为不带 `v` 前缀的语义化版本。
 - 补充官方 KV 绑定存储与 `unique_session` 快照检测、插件 logo、WebUI 配置文案翻译。
 - 新增输入值 MD5 指纹存放与 `/wd_code` 校验命令：只存摘要、不回显也不落盘原值（归入本版，版号不变）。

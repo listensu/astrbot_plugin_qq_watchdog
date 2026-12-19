@@ -8,6 +8,7 @@ AstrBot v4.30.5 多机器人体系下，平台实例的 meta.id 是配置里的�
 from __future__ import annotations
 
 import asyncio
+import logging
 import sys
 from pathlib import Path
 
@@ -133,3 +134,31 @@ def test_probe_command_reports_resolved_id() -> None:
 
     text = asyncio.run(run())[0]
     assert "绘梨衣" in text
+
+
+def test_resolve_info_logs_once_until_changed(caplog) -> None:
+    """解析结果不变时只提示一次，避免每轮探活/每条消息刷屏。"""
+    with caplog.at_level(logging.INFO):
+        p = make_plugin(
+            {"watch_target": "aiocqhttp"},
+            [FakeInst("绘梨衣", "aiocqhttp")],
+        )
+        for _ in range(3):
+            assert p._resolve_platform_id() == "绘梨衣"
+
+    resolved = [
+        r.getMessage() for r in caplog.records if "已解析到平台实例" in r.getMessage()
+    ]
+    assert len(resolved) == 1
+    assert "绘梨衣" in resolved[0]
+
+    # 平台实例变化（换实例/改名）后解析结果变化，应重新提示一次。
+    p.context.platform_manager.platform_insts = [FakeInst("新实例", "aiocqhttp")]
+    with caplog.at_level(logging.INFO):
+        assert p._resolve_platform_id() == "新实例"
+
+    resolved = [
+        r.getMessage() for r in caplog.records if "已解析到平台实例" in r.getMessage()
+    ]
+    assert len(resolved) == 2
+    assert "新实例" in resolved[-1]

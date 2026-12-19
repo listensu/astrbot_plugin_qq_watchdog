@@ -102,6 +102,8 @@ class QQWatchdogPlugin(Star):
         self._binding_meta: dict[str, dict[str, Any]] = {}
         # 用户输入敏感值的 MD5 指纹（只存摘要，不存原值）。
         self._secret_fp: str = ""
+        # 上次解析出的 (watch_target, 平台实例 ID)：仅首次或变化时输出提示，避免每轮探活刷屏。
+        self._last_resolved_platform: tuple[str, str] | None = None
 
         # 一次性迁移：旧嵌套 channels 配置 -> 新扁平字段（保留用户已填参数）。
         self._migrate_legacy_config()
@@ -443,11 +445,16 @@ class QQWatchdogPlugin(Star):
                 return target
         for pid, name in metas:
             if name == target:
-                self.logger.info(
-                    "watch_target '%s' 是适配器类型，已解析到平台实例 '%s'",
-                    target,
-                    pid,
-                )
+                resolution = (target, pid)
+                # 每轮探活/每条消息都会调用本方法：解析结果未变时不重复打日志，
+                # 仅在首次解析或目标实例发生变化时提示一次。
+                if self._last_resolved_platform != resolution:
+                    self._last_resolved_platform = resolution
+                    self.logger.info(
+                        "watch_target '%s' 是适配器类型，已解析到平台实例 '%s'",
+                        target,
+                        pid,
+                    )
                 return pid
         if metas:
             self.logger.warning(
