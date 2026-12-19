@@ -722,3 +722,117 @@ def test_metrics_text_exposition(tmp_path, monkeypatch) -> None:
     assert "astrbot_watchdog_undelivered 0" in text
     assert "astrbot_watchdog_enabled 1" in text
     assert text.endswith("\n")
+
+
+# ----------------------------------------------------------------------
+# 十一、/wd_check：QQ 官方平台会话群场景 / msg_id 缓存检查
+# ----------------------------------------------------------------------
+
+
+def test_config_check_qq_group_scene_missing(tmp_path, monkeypatch) -> None:
+    inst = FakeInst(pid="qq_official", name="qq_official")
+    inst._session_scene = {}
+    inst._session_last_message_id = {}
+    inst._allow_group_proactive_send = True
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "qq_official",
+            "platform_enable": True,
+            "platform_channel": "qq_official",
+            "platform_umo": "qq_official:GroupMessage:GROUPOPENID",
+        },
+        FakeContext([inst]),
+    )
+    text = "\n".join(collect(p, "cmd_check"))
+    assert "QQ 官方群会话" in text
+    assert "未就绪" in text
+    assert "scene=—" in text
+    assert "已缓存 msg_id：否" in text
+
+
+def test_config_check_qq_group_scene_ready(tmp_path, monkeypatch) -> None:
+    inst = FakeInst(pid="qq_official", name="qq_official")
+    inst._session_scene = {"GROUPOPENID": "group"}
+    inst._session_last_message_id = {}
+    inst._allow_group_proactive_send = True
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "qq_official",
+            "platform_enable": True,
+            "platform_channel": "qq_official",
+            "platform_umo": "qq_official:GroupMessage:GROUPOPENID",
+        },
+        FakeContext([inst]),
+    )
+    # 当前适配器在 scene=="group" 且允许群主动推送时不要求 msg_id，不应误报。
+    assert "配置自检通过" in "\n".join(collect(p, "cmd_check"))
+
+
+def test_config_check_qq_friend_needs_no_cache(tmp_path, monkeypatch) -> None:
+    inst = FakeInst(pid="qq_official", name="qq_official")
+    inst._session_scene = {}
+    inst._session_last_message_id = {}
+    inst._allow_group_proactive_send = True
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "qq_official",
+            "platform_enable": True,
+            "platform_channel": "qq_official",
+            "platform_umo": "qq_official:FriendMessage:USEROPENID",
+        },
+        FakeContext([inst]),
+    )
+    assert "配置自检通过" in "\n".join(collect(p, "cmd_check"))
+
+
+def test_config_check_qq_platform_channel_needs_umo(tmp_path, monkeypatch) -> None:
+    inst = FakeInst(pid="qq_official", name="qq_official")
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "qq_official",
+            "platform_enable": True,
+            "platform_channel": "qq_official",
+        },
+        FakeContext([inst]),
+    )
+    text = "\n".join(collect(p, "cmd_check"))
+    assert "未绑定会话" in text
+    assert "/wd_bind qq_official" in text
+
+    # 非法 UMO 格式
+    p2 = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "qq_official",
+            "platform_enable": True,
+            "platform_channel": "qq_official",
+            "platform_umo": "bad-umo",
+        },
+        FakeContext([inst]),
+    )
+    assert "UMO 格式无效" in "\n".join(collect(p2, "cmd_check"))
+
+
+def test_config_check_qq_group_instance_missing(tmp_path, monkeypatch) -> None:
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "aiocqhttp",
+            "platform_enable": True,
+            "platform_channel": "qq_official",
+            "platform_umo": "qqbot:GroupMessage:GROUPOPENID",
+        },
+        FakeContext([FakeInst(pid="other", name="aiocqhttp")]),
+    )
+    text = "\n".join(collect(p, "cmd_check"))
+    assert "未找到 UMO 平台 'qqbot'" in text

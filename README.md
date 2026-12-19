@@ -27,7 +27,7 @@
 | 机器人被移出群/被禁言 | `check_group_events`：基于 `http_status_url` 查群列表与成员信息，产生被移出群/群解散、被禁言及恢复事件告警（首次只建基线） |
 | 推送渠道更多选择 | `webhook_type` 增加 Discord / Slack / Telegram / Gotify / ntfy，加上原有个人预设共 12 种 |
 | 模板按事件分别定制 | 新增 `repeat_template` / `escalate_template` / `flap_template` / `aggregate_template`，`/wd_check` 自动校验未知占位符 |
-| 检查配置是否填对 | `/wd_check` 一站式自检：平台目标能否解析、服务目标格式、渠道必填项、模板占位符、升级链/静默/摘要时间格式 |
+| 检查配置是否填对 | `/wd_check` 一站式自检：平台目标能否解析、服务目标格式、渠道必填项、模板占位符、升级链/静默/摘要时间格式、QQ 官方平台会话群缓存（`scene="group"` / `msg_id`） |
 | 备份与迁移 | `/wd_export` 把状态、统计、事件（最近 50 条）与非敏感设置导出为脱敏 JSON 到 `exports/` |
 | 接监控大盘 | `GET /astrbot_plugin_qq_watchdog/metrics` 输出 Prometheus 文本指标（状态、失败连击、今日掉线/离线秒数、7 天可用率、未送达、熔断） |
 | 看板不只是看 | WebUI 状态看板新增操作按钮：立即探测、确认、静默 1h、立即探活一轮、发送测试告警（`POST dashboard`） |
@@ -95,7 +95,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 │   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
 │   └── webhook.py             #   通用 Webhook（httpx POST JSON）
 ├── scripts/build_zip.py      # 按白名单打包发布 zip（CI 与本地共用）
-└── tests/                    # 134 条单测
+└── tests/                    # 139 条单测
 ```
 
 网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，22 个文件，含 `group_watch.py` 与 `views/status/index.html`），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
@@ -205,7 +205,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | Webhook | 地址 | 可对接企业微信/钉钉/飞书机器人或任意接收 POST JSON 的服务；签名密钥可选 |
 | 平台会话 | 目标平台 + UMO（或用 `/wd_bind` 绑定） | `webchat` 与 `qq_official` 均可用；v4.30.5 的 `qq_official` 已支持主动推送（私聊直接可推；群聊需先收到过该群消息并受官方主动消息配额限制），见下方说明 |
 
-**平台会话与 QQ 官方机器人**：AstrBot v4.30.5 的 `qq_official` / `qq_official_webhook` 适配器已实现主动推送（`send_by_session`，`meta().support_proactive_message=True`）。私聊（C2C）可直接推送；群聊需要机器人先在该群收到过消息（适配器缓存 `scene="group"` / `msg_id`），否则适配器会跳过发送；群主动推送还受 QQ 开放平台对该机器人的主动消息权限与配额限制。另外 `context.send_message()` 的返回值只表示“找到匹配平台”，适配器跳过时仍可能返回 True，因此请用 `/wd_test platform` 实测送达，并保留邮件/Webhook 作为兜底渠道。
+**平台会话与 QQ 官方机器人**：AstrBot v4.30.5 的 `qq_official` / `qq_official_webhook` 适配器已实现主动推送（`send_by_session`，`meta().support_proactive_message=True`）。私聊（C2C）可直接推送；群聊需要机器人先在该群收到过消息（适配器缓存 `scene="group"` / `msg_id`），否则适配器会跳过发送；群主动推送还受 QQ 开放平台对该机器人的主动消息权限与配额限制。另外 `context.send_message()` 的返回值只表示“找到匹配平台”，适配器跳过时仍可能返回 True，因此请用 `/wd_test platform` 实测送达，并保留邮件/Webhook 作为兜底渠道。`/wd_check` 会检查该渠道：未绑定会话、UMO 格式错误、实例未加载，以及群会话是否已缓存 `scene="group"` / `msg_id`（私聊无需缓存；`scene="group"` 且适配器允许群主动推送时不强制要求 `msg_id`）。
 
 `channel_order` 决定按序降级的顺序（同名自动去重）；`dispatch_mode` 可选 `sequential`（首个成功即停，推荐）/ `parallel`（并行广播）；`channel_retries` 控制单渠道失败重试次数。
 
@@ -245,7 +245,7 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 | `/wd_ack [目标\|all]` / `/看门狗确认 [目标\|all]` | 确认已知悉离线告警：停止持续提醒与升级；默认确认所有离线目标，恢复后自动清除 |
 | `/wd_report [天数]` / `/看门狗报告 [天数]` | 近 N 天（默认 7，最大 90）可用率、平均恢复（MTTR）、平均无故障（MTBF）、最差一天 |
 | `/wd_diag` / `/看门狗诊断` | 输出脱敏诊断包（实例解析、状态、渠道健康、熔断、未送达队列、最近事件） |
-| `/wd_check` / `/看门狗检查` | 配置自检：目标解析、服务目标格式、渠道必填、模板占位符、升级链/静默/摘要格式 |
+| `/wd_check` / `/看门狗检查` | 配置自检：目标解析、服务目标格式、渠道必填、模板占位符、升级链/静默/摘要格式、QQ 官方群会话 `scene`/`msg_id` 缓存 |
 | `/wd_export` / `/看门狗导出` | 导出脱敏状态/统计/事件备份到数据目录 `exports/` 下（不含授权码/密钥/账号/地址） |
 | `/wd_resend` / `/看门狗补发` | 立即补发未送达告警队列（不受退避间隔限制） |
 | `/wd_history [条数]` / `/看门狗历史 [条数]` | 查看最近掉线/恢复事件（默认 10，最多 20，最新在前） |
@@ -283,12 +283,12 @@ data/plugin_data/astrbot_plugin_qq_watchdog/
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q     # 134 passed
+python -m pytest tests/ -q     # 139 passed
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、渠道熔断、Webhook 预设与签名、配置兼容层、平台实例 ID 解析与 `/wd_list`、多目标独立状态机/告警/统计、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、静默规则增强、ACK/升级链、多目标聚合、可用率报告/诊断包、登录态与群活跃度探活、告警按钮、插件视图数据接口与操作、个人推送预设、每日定时摘要、抖动抑制、多级升级链、通用服务探活（HTTP/TCP）、群事件检测、更多推送预设（Discord/Slack/Telegram/Gotify/ntfy）、模板按事件定制与占位符校验、`/wd_check` 配置自检、`/wd_export` 脱敏导出、Prometheus 指标、i18n/metadata/logo 合规。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、渠道熔断、Webhook 预设与签名、配置兼容层、平台实例 ID 解析与 `/wd_list`、多目标独立状态机/告警/统计、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、静默规则增强、ACK/升级链、多目标聚合、可用率报告/诊断包、登录态与群活跃度探活、告警按钮、插件视图数据接口与操作、个人推送预设、每日定时摘要、抖动抑制、多级升级链、通用服务探活（HTTP/TCP）、群事件检测、更多推送预设（Discord/Slack/Telegram/Gotify/ntfy）、模板按事件定制与占位符校验、`/wd_check` 配置自检（含 QQ 官方群会话 `scene`/`msg_id` 缓存检查）、`/wd_export` 脱敏导出、Prometheus 指标、i18n/metadata/logo 合规。
 
 **CI**：`.github/workflows/ci.yml` 在 push / PR 时自动跑 ruff（`--isolated --no-cache`）、mypy 类型检查（核心纯逻辑模块）、按白名单打包校验、在 AstrBot 环境下跑 pytest 并检查覆盖率门槛（`--cov-fail-under=70`）；`.github/workflows/release.yml` 在推送 `v*` tag 时自动打包 zip 并创建 GitHub Release。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
@@ -316,6 +316,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- `/wd_check` 增加 QQ 官方平台会话检查：`platform_enable` + `platform_channel=qq_official` 时校验会话绑定、UMO 格式、平台实例是否存在，以及群会话 `scene="group"` / `msg_id` 缓存（私聊与已缓存群会话不误报；归入本版预存，版号不变）。
 - 文档更正：复核 AstrBot v4.30.5 源码，`qq_official` / `qq_official_webhook` 已支持主动推送（私聊可直接发；群聊需先收到过群消息并受官方主动消息权限/配额限制），修正 README、配置提示与通知器注释中的旧结论（归入本版预存，版号不变）。
 - 第四轮扩展：每日定时摘要（`daily_summary_enable` / `daily_summary_time`）；抖动抑制（`flap_window` / `flap_hits`）；多级升级链（`escalate_stages`）；通用服务探活（`service_targets`，HTTP/TCP）；群事件检测（`check_group_events`：被移出群/被禁言）；更多推送预设（Discord/Slack/Telegram/Gotify/ntfy）；告警模板按事件定制（`repeat_template` / `escalate_template` / `flap_template` / `aggregate_template`）与占位符校验；`/wd_check` 配置自检；`/wd_export` 脱敏备份；Prometheus `/metrics` 指标端点；WebUI 状态看板操作按钮（`POST dashboard`）；CI 增加 mypy 与覆盖率门槛（归入本版预存，版号不变）。
 - 第三/第二梯队完成：ACK 确认与未确认升级链（`/wd_ack` + `escalate_after`/`escalate_channels`）、多目标同时掉线/恢复聚合（`aggregate_alerts`）、可用率报告 `/wd_report`、脱敏诊断包 `/wd_diag`、静默规则增强（多段/`quiet_weekdays`/`quiet_dates`）、账号登录态与群活跃度探活（`check_login_info`/`watch_groups`/`group_idle_timeout`）、告警按钮交互、WebUI 状态看板视图（`views/status`）、个人推送预设（Bark/PushPlus/Server酱）、命令回复按会话语言、GitHub Actions CI/Release 工作流（归入本版预存，版号不变）。

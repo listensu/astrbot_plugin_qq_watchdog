@@ -2968,11 +2968,71 @@ class QQWatchdogPlugin(Star):
         quiet_bad = _quiet_config_error(self._cfg("quiet_hours", ""))
         if quiet_bad:
             issues.append(t("chk_quiet_bad", locale, value=quiet_bad))
+        issues.extend(self._qq_official_check_issues(locale, insts))
+        return issues
+
+    def _qq_official_check_issues(self, locale: str, insts: list[Any]) -> list[str]:
+        """QQ 官方平台会话渠道检查：UMO 绑定与群会话 scene/msg_id 缓存。"""
+        if not bool(self._cfg("platform_enable", False)):
+            return []
+        channel = str(self._cfg("platform_channel", "webchat") or "webchat")
+        if channel != "qq_official":
+            return []
+        issues: list[str] = []
+        bindings = self._bindings or self.store.get_bindings()
+        umo = (
+            str(self._cfg("platform_umo", "") or "").strip()
+            or str(bindings.get("qq_official", "") or "").strip()
+        )
+        if not umo:
+            issues.append(t("chk_qq_no_umo", locale))
+            return issues
+        parts = umo.split(":", 2)
+        if len(parts) != 3 or not parts[0] or not parts[1] or not parts[2]:
+            issues.append(t("chk_qq_umo_bad", locale, umo=umo))
+            return issues
+        platform_id, msg_type, raw_sid = parts
+        inst: Any = None
+        for candidate in insts:
+            try:
+                meta = candidate.meta()
+                if str(meta.id) == platform_id:
+                    inst = candidate
+                    break
+            except Exception:  # noqa: BLE001
+                continue
+        if inst is None:
+            issues.append(t("chk_qq_instance_missing", locale, platform=platform_id))
+            return issues
+        if "group" not in msg_type.lower():
+            # 私聊（FriendMessage / C2C）可直接主动推送，无需缓存。
+            return issues
+        # 与适配器 _send_by_session_common 一致：群会话 id 取 "_" 后段。
+        sid = raw_sid.rsplit("_", 1)[-1]
+        scene_map = getattr(inst, "_session_scene", None)
+        scene = scene_map.get(sid) if isinstance(scene_map, dict) else None
+        msg_map = getattr(inst, "_session_last_message_id", None)
+        has_msg_id = bool(
+            isinstance(msg_map, dict) and str(msg_map.get(sid, "") or "").strip()
+        )
+        allow = bool(getattr(inst, "_allow_group_proactive_send", False))
+        if scene == "group" and allow:
+            # 当前适配器在 scene=="group" 且允许群主动推送时不要求 msg_id。
+            return issues
+        issues.append(
+            t(
+                "chk_qq_group_scene",
+                locale,
+                umo=umo,
+                scene=scene or "—",
+                has_msg_id=t("chk_yes" if has_msg_id else "chk_no", locale),
+            )
+        )
         return issues
 
     @filter.command("wd_check", alias=COMMAND_ALIASES["wd_check"])
     async def cmd_check(self, event: AstrMessageEvent) -> None:
-        """配置自检：目标解析、渠道必填、模板占位符、升级链/静默/摘要格式。"""
+        """配置自检：目标解析、渠道必填、模板占位符、升级链/静默/摘要格式、QQ 官方群会话缓存。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
             return
