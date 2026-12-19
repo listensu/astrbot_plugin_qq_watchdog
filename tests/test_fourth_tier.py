@@ -862,6 +862,11 @@ def test_settings_payload_and_route(tmp_path, monkeypatch) -> None:
     assert items["channel_order"]["default"] == ["platform", "email", "webhook"]
     assert "platform" in items["channel_order"]["hint"]
     assert "platform" in items["platform_enable"]["hint"]
+    # 最优默认：持续提醒 30 分钟、抖动抑制 5 分钟、夜间静默、升级渠道随主渠道。
+    assert items["repeat_alert_interval"]["default"] == 1800
+    assert items["flap_window"]["default"] == 300
+    assert items["quiet_hours"]["default"] == "23:00-07:00"
+    assert items["escalate_channels"]["default"] == ["platform", "email"]
     assert items["email_password"]["secret"] is True
     assert payload["config"]["email_password"] == ""
     assert payload["secret_set"]["email_password"] is True

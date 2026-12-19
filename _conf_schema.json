@@ -164,7 +164,7 @@
     "description": "升级通知渠道",
     "type": "list",
     "render_type": "checkbox",
-    "default": ["webhook", "platform"],
+    "default": ["platform", "email"],
     "options": ["email", "webhook", "platform"],
     "hint": "发升级通知时使用的渠道；留空=全部已启用渠道。",
     "collapsed": true
@@ -186,7 +186,7 @@
   "flap_window": {
     "description": "抖动抑制窗口（秒）",
     "type": "int",
-    "default": 0,
+    "default": 300,
     "min": 0,
     "hint": "0=关闭。窗口内同一目标反复掉线达到 flap_hits 次时只发一条“抖动”告警并抑制恢复通知，稳定在线满一个窗口后再发恢复。",
     "collapsed": true
@@ -273,7 +273,7 @@
   "repeat_alert_interval": {
     "description": "持续离线提醒间隔（秒）",
     "type": "int",
-    "default": 0,
+    "default": 1800,
     "min": 0,
     "hint": "掉线持续未恢复时，每隔这么多秒再发一次提醒（附已持续离线时长）；0=关闭，不重复提醒。",
     "collapsed": true
@@ -342,7 +342,7 @@
   "quiet_hours": {
     "description": "静默时段",
     "type": "string",
-    "default": "",
+    "default": "23:00-07:00",
     "placeholder": "23:00-07:00",
     "hint": "如 23:00-07:00，期间不发告警；留空表示不启用。",
     "collapsed": true
