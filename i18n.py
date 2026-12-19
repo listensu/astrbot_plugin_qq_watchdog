@@ -1,14 +1,31 @@
 """告警模板与插件回复文案，按会话 locale 选择（zh-CN / en-US）。
 
 模板使用 str.format 占位符。告警正文的可用占位符见 ALERT_FIELDS：
-    event, target, time, reason, failures, action
+    event, target, time, reason, failures, action, duration,
+    flap_count, flap_window, level
+聚合告警模板可用字段见 AGGREGATE_FIELDS：time, lines, n, event
 命令回复一般无占位符，只有少数带 {arg}。
 """
+
+import string
 
 DEFAULT_LOCALE = "zh-CN"
 
 # 告警模板可用字段（供 README 与自检使用）。
-ALERT_FIELDS = ("event", "target", "time", "reason", "failures", "action", "duration")
+ALERT_FIELDS = (
+    "event",
+    "target",
+    "time",
+    "reason",
+    "failures",
+    "action",
+    "duration",
+    "flap_count",
+    "flap_window",
+    "level",
+)
+# 多目标聚合模板可用字段。
+AGGREGATE_FIELDS = ("time", "lines", "n", "event")
 
 _MESSAGES: dict[str, dict[str, str]] = {
     "zh-CN": {
@@ -175,6 +192,59 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "btn_mute_done": "已静默 60 分钟。",
         "btn_probe_done": "探测 {target}：{result}（{elapsed}s，{reason}）",
         "btn_none": "无操作。",
+        "alert_title_flap": "QQ 看门狗：{target} 反复掉线（抖动）",
+        "event_flap": "抖动",
+        "alert_flap": (
+            "【QQ 看门狗 · 抖动告警】\n"
+            "事件：{event}\n"
+            "被监控端：{target}\n"
+            "时间：{time}\n"
+            "抖动窗口内掉线：{flap_count} 次（窗口 {flap_window}）\n"
+            "连续失败：{failures} 次\n"
+            "最后错误：{reason}\n"
+            "建议操作：{action}"
+        ),
+        "daily_title": "QQ 看门狗 · 每日摘要（{date}）",
+        "cmd_daily_line": "- {target}：昨日可用率 {uptime}%，掉线 {offline} 次，离线 {offline_time}\n",
+        "cmd_daily_week": "  近 7 天可用率 {uptime}%，掉线 {offline} 次\n",
+        "alert_title_group_gone": "QQ 看门狗：机器人被移出群 {group}",
+        "alert_group_gone": (
+            "【QQ 看门狗 · 群事件告警】\n"
+            "事件：机器人被移出群或群已解散\n"
+            "群号：{group}\n"
+            "时间：{time}\n"
+            "建议操作：确认该群是否仍存在、机器人是否需要重新邀请。"
+        ),
+        "alert_title_group_back": "QQ 看门狗：机器人已回到群 {group}",
+        "alert_group_back": (
+            "【QQ 看门狗 · 群事件恢复】\n"
+            "事件：机器人重新出现在群列表\n"
+            "群号：{group}\n"
+            "时间：{time}"
+        ),
+        "alert_title_muted": "QQ 看门狗：机器人在群 {group} 被禁言",
+        "alert_muted": (
+            "【QQ 看门狗 · 禁言告警】\n"
+            "事件：机器人在关注群被禁言\n"
+            "群号：{group}\n"
+            "预计解除：{until}\n"
+            "时间：{time}\n"
+            "建议操作：联系群管理员解除禁言。"
+        ),
+        "alert_title_unmuted": "QQ 看门狗：群 {group} 禁言已解除",
+        "alert_unmuted": ("【QQ 看门狗 · 禁言解除】\n群号：{group}\n时间：{time}"),
+        "cmd_check_ok": "配置自检通过：未发现问题。",
+        "cmd_check_header": "QQ 看门狗 · 配置自检\n发现 {n} 个问题：\n",
+        "chk_no_channel": "未启用任何可用的告警渠道（告警将无法送达）",
+        "chk_target_unresolved": "监控目标 '{target}' 未匹配到平台实例（可用 /wd_list 查看）",
+        "chk_service_bad": "service_targets 项无效：{detail}",
+        "chk_template_unknown": "模板 {field} 含未知占位符：{names}",
+        "chk_escalate_bad": "escalate_stages 项无效：{detail}",
+        "chk_daily_time_bad": "daily_summary_time 应为 HH:MM，当前：{value}",
+        "chk_quiet_bad": "quiet_hours 格式无效：{value}",
+        "chk_channel": "渠道配置：{detail}",
+        "cmd_export_ok": "已导出备份：{path}（{size} 字节，{targets} 个目标，{events} 条事件，已脱敏）",
+        "cmd_export_fail": "导出失败：{reason}",
     },
     "en-US": {
         "alert_offline": (
@@ -338,6 +408,59 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "btn_mute_done": "Muted for 60 minutes.",
         "btn_probe_done": "Probe {target}: {result} ({elapsed}s, {reason})",
         "btn_none": "No action.",
+        "alert_title_flap": "QQ Watchdog: {target} flapping (repeated offline)",
+        "event_flap": "flapping",
+        "alert_flap": (
+            "[QQ Watchdog · FLAPPING]\n"
+            "Event: {event}\n"
+            "Target: {target}\n"
+            "Time: {time}\n"
+            "Offline events in window: {flap_count} (window {flap_window})\n"
+            "Consecutive failures: {failures}\n"
+            "Last error: {reason}\n"
+            "Suggested action: {action}"
+        ),
+        "daily_title": "QQ Watchdog · Daily summary ({date})",
+        "cmd_daily_line": "- {target}: yesterday uptime {uptime}%, {offline} outage(s), offline {offline_time}\n",
+        "cmd_daily_week": "  last 7 days uptime {uptime}%, {offline} outage(s)\n",
+        "alert_title_group_gone": "QQ Watchdog: bot removed from group {group}",
+        "alert_group_gone": (
+            "[QQ Watchdog · GROUP EVENT]\n"
+            "Event: bot was removed from the group or the group was dissolved\n"
+            "Group: {group}\n"
+            "Time: {time}\n"
+            "Suggested action: check whether the group still exists and re-invite the bot if needed."
+        ),
+        "alert_title_group_back": "QQ Watchdog: bot back in group {group}",
+        "alert_group_back": (
+            "[QQ Watchdog · GROUP EVENT RECOVERED]\n"
+            "Event: bot appears in the group list again\n"
+            "Group: {group}\n"
+            "Time: {time}"
+        ),
+        "alert_title_muted": "QQ Watchdog: bot muted in group {group}",
+        "alert_muted": (
+            "[QQ Watchdog · MUTED]\n"
+            "Event: bot was muted in a watched group\n"
+            "Group: {group}\n"
+            "Muted until: {until}\n"
+            "Time: {time}\n"
+            "Suggested action: ask a group admin to lift the mute."
+        ),
+        "alert_title_unmuted": "QQ Watchdog: mute lifted in group {group}",
+        "alert_unmuted": ("[QQ Watchdog · MUTE LIFTED]\nGroup: {group}\nTime: {time}"),
+        "cmd_check_ok": "Config check passed: no issues found.",
+        "cmd_check_header": "QQ Watchdog · Config check\n{n} issue(s) found://n",
+        "chk_no_channel": "No alert channel is enabled (alerts cannot be delivered)",
+        "chk_target_unresolved": "Watch target '{target}' matches no platform instance (use /wd_list)",
+        "chk_service_bad": "Invalid service_targets item: {detail}",
+        "chk_template_unknown": "Template {field} has unknown placeholders: {names}",
+        "chk_escalate_bad": "Invalid escalate_stages item: {detail}",
+        "chk_daily_time_bad": "daily_summary_time must be HH:MM, got: {value}",
+        "chk_quiet_bad": "Invalid quiet_hours: {value}",
+        "chk_channel": "Channel config: {detail}",
+        "cmd_export_ok": "Exported backup: {path} ({size} bytes, {targets} target(s), {events} event(s), sanitized)",
+        "cmd_export_fail": "Export failed: {reason}",
     },
 }
 
@@ -350,6 +473,8 @@ _PROBE_METHOD_LABELS: dict[str, dict[str, str]] = {
         "heartbeat": "心跳兜底",
         "login": "账号登录态",
         "group": "群活跃度",
+        "http_check": "HTTP 健康检查",
+        "tcp_check": "TCP 端口探测",
         "none": "无可用判定方式",
     },
     "en-US": {
@@ -358,6 +483,8 @@ _PROBE_METHOD_LABELS: dict[str, dict[str, str]] = {
         "heartbeat": "heartbeat",
         "login": "account login info",
         "group": "group activity",
+        "http_check": "HTTP health check",
+        "tcp_check": "TCP port check",
         "none": "no method available",
     },
 }
@@ -385,6 +512,30 @@ def format_duration(seconds: float | int, locale: str = DEFAULT_LOCALE) -> str:
     if minutes:
         return f"{minutes} 分钟 {secs} 秒"
     return f"{secs} 秒"
+
+
+def unknown_template_fields(
+    template: str, allowed: tuple[str, ...] = ALERT_FIELDS
+) -> list[str]:
+    """返回模板中不在 allowed 内的占位符字段名（用于配置自检）。
+
+    模板语法错误（不配对的花括号）返回 ``["<invalid>"]``。
+    """
+    names: list[str] = []
+    if not template:
+        return names
+    try:
+        for _literal, field, _spec, _conv in string.Formatter().parse(template):
+            if field is None:
+                continue
+            root = field.split(".", 1)[0].split("[", 1)[0].strip()
+            if not root or root.isdigit():
+                continue
+            if root not in allowed and root not in names:
+                names.append(root)
+    except ValueError:
+        return ["<invalid>"]
+    return names
 
 
 def t(key: str, locale: str = DEFAULT_LOCALE, **params: object) -> str:

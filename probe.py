@@ -161,7 +161,8 @@ class PlatformProbe:
     async def _check_login_info(self) -> ProbeResult:
         """调用 OneBot get_login_info，确认仍有登录账号（未掉线/被挤下线）。"""
         data = await self._fetch_json(self._action_url("get_login_info"))
-        payload = data.get("data") if isinstance(data.get("data"), dict) else data
+        raw_payload = data.get("data")
+        payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else data
         uid = payload.get("user_id") if isinstance(payload, dict) else None
         status = str(data.get("status", "ok") or "ok").lower()
         retcode = data.get("retcode")
@@ -303,7 +304,8 @@ class PlatformProbe:
                 reason=f"/get_status returned non-dict: {type(data).__name__}",
             )
         # 协议端可能把结果包在 {"status":"ok","data":{...}} 中。
-        payload = data.get("data") if isinstance(data.get("data"), dict) else data
+        raw_payload = data.get("data")
+        payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else data
         good = bool(payload.get("good", False))
         online = bool(payload.get("online", True))
         ok = good and online
@@ -313,3 +315,139 @@ class PlatformProbe:
             reason="" if ok else f"/get_status reports offline: {payload!r}"[:300],
             detail={"good": good, "online": online},
         )
+
+
+@dataclass
+class ServiceTargetSpec:
+    """通用服务探活目标（HTTP 健康检查 / TCP 端口探测）。"""
+
+    label: str
+    kind: str  # http / tcp
+    value: str
+
+
+def parse_service_targets(raw: Any) -> tuple[list[ServiceTargetSpec], list[str]]:
+    """解析 service_targets 配置为 (specs, errors)。
+
+    每项格式：
+      * ``名称=http://host/path`` —— HTTP GET，2xx/3xx 视为在线
+      * ``名称=tcp://host:port``   —— TCP 连接成功视为在线
+      * 省略名称时可只写 URL / host:port（名称自动取 host[:port]）
+    配置非法项记入 errors（供 /wd_check 展示），不会阻断其它目标。
+    """
+    items: list[Any] = []
+    if isinstance(raw, str):
+        items = [x for x in raw.replace("；", "\n").splitlines()]
+        if len(items) <= 1:
+            items = [x for x in raw.replace("；", ",").replace(";", ",").split(",")]
+    elif isinstance(raw, (list, tuple)):
+        items = list(raw)
+    specs: list[ServiceTargetSpec] = []
+    errors: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        text = str(item).strip()
+        if not text:
+            continue
+        label, spec = "", text
+        if "=" in text:
+            label, spec = [x.strip() for x in text.split("=", 1)]
+        low = spec.lower()
+        kind, value = "", ""
+        if low.startswith("http://") or low.startswith("https://"):
+            kind, value = "http", spec
+        elif low.startswith("tcp://"):
+            kind, value = "tcp", spec[6:]
+        elif ":" in spec:
+            host_part, _, port_part = spec.rpartition(":")
+            if host_part and port_part.isdigit():
+                kind, value = "tcp", f"{host_part}:{port_part}"
+        if not kind:
+            errors.append(
+                f"{text}（无法识别，应为 名称=http://... 或 名称=tcp://host:port）"
+            )
+            continue
+        if kind == "tcp":
+            host, sep, port_s = value.rpartition(":")
+            if (
+                not sep
+                or not host
+                or not port_s.isdigit()
+                or not (1 <= int(port_s) <= 65535)
+            ):
+                errors.append(f"{text}（TCP 地址应为主机:端口，端口 1-65535）")
+                continue
+            value = f"{host}:{int(port_s)}"
+        if not label:
+            if kind == "http":
+                label = value.split("://", 1)[1].split("/", 1)[0]
+            else:
+                label = value
+        if not label:
+            errors.append(f"{text}（缺少目标名称）")
+            continue
+        if label in seen:
+            errors.append(f"{text}（名称重复：{label}）")
+            continue
+        seen.add(label)
+        specs.append(ServiceTargetSpec(label=label, kind=kind, value=value))
+    return specs, errors
+
+
+class ServiceProbe:
+    """通用服务探活（不依赖 OneBot / AstrBot 平台实例）。"""
+
+    def __init__(
+        self,
+        spec: ServiceTargetSpec,
+        timeout: float = DEFAULT_TIMEOUT,
+    ) -> None:
+        self.spec = spec
+        self.label = spec.label
+        self.kind = spec.kind
+        self.value = spec.value
+        self.timeout = max(0.1, float(timeout))
+        # 与 PlatformProbe 保持同名属性，便于多目标统一处理与展示。
+        self.platform_id = spec.label
+
+    async def probe(self) -> ProbeResult:
+        method = "http_check" if self.kind == "http" else "tcp_check"
+        try:
+            if self.kind == "http":
+                return await asyncio.wait_for(self._probe_http(), timeout=self.timeout)
+            return await asyncio.wait_for(self._probe_tcp(), timeout=self.timeout)
+        except asyncio.TimeoutError:
+            return ProbeResult(
+                ok=False,
+                method=method,
+                reason=f"timeout after {self.timeout}s",
+            )
+        except Exception as exc:  # noqa: BLE001 - 探活异常一律视为失败
+            return ProbeResult(
+                ok=False,
+                method=method,
+                reason=f"{type(exc).__name__}: {exc}"[:300],
+            )
+
+    async def _probe_http(self) -> ProbeResult:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(self.value)
+        ok = 200 <= resp.status_code < 400
+        return ProbeResult(
+            ok=ok,
+            method="http_check",
+            reason="" if ok else f"HTTP {resp.status_code}",
+            detail={"status_code": resp.status_code},
+        )
+
+    async def _probe_tcp(self) -> ProbeResult:
+        host, _, port_s = self.value.rpartition(":")
+        port = int(port_s)
+        reader, writer = await asyncio.open_connection(host, port)
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:  # noqa: BLE001 - 关闭失败不影响判定
+            pass
+        del reader
+        return ProbeResult(ok=True, method="tcp_check")

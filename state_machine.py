@@ -52,6 +52,13 @@ class StateSnapshot:
     acked: bool = False
     # 本次离线是否已发过升级通知；恢复后清除
     escalated: bool = False
+    # 已发出的多级升级级别（0 未升级；1/2... 对应 escalate_stages 第 N 级）；恢复后清零
+    escalate_level: int = 0
+    # 抖动抑制（flapping）：窗口内掉线次数、窗口起点、是否已判定抖动、最近恢复时间
+    flap_count: int = 0
+    flap_window_start: float = 0.0
+    flapping: bool = False
+    flap_recover_ts: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -68,6 +75,11 @@ class StateSnapshot:
             "offline_since": self.offline_since,
             "acked": self.acked,
             "escalated": self.escalated,
+            "escalate_level": self.escalate_level,
+            "flap_count": self.flap_count,
+            "flap_window_start": self.flap_window_start,
+            "flapping": self.flapping,
+            "flap_recover_ts": self.flap_recover_ts,
         }
 
     @classmethod

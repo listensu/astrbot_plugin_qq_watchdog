@@ -13,9 +13,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install ruff==0.15.22
+      - run: pip install ruff==0.15.22 mypy==2.5.0
       - run: ruff check --isolated --no-cache .
       - run: ruff format --isolated --no-cache --check .
+      - name: Type check core modules
+        run: >-
+          mypy --ignore-missing-imports --follow-imports=silent
+          state_machine.py dispatcher.py store.py i18n.py probe.py group_watch.py
 
   package:
     runs-on: ubuntu-latest
@@ -50,4 +54,4 @@ jobs:
           mkdir -p AstrBot/data/plugins
           cp -r plugin AstrBot/data/plugins/astrbot_plugin_qq_watchdog
           cd AstrBot
-          uv run --with pytest --with pyyaml python -m pytest data/plugins/astrbot_plugin_qq_watchdog/tests -q
+          uv run --with pytest --with pyyaml --with pytest-cov python -m pytest data/plugins/astrbot_plugin_qq_watchdog/tests -q --cov=astrbot_plugin_qq_watchdog --cov-fail-under=70

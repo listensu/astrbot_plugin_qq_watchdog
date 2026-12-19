@@ -58,6 +58,12 @@
   .err { color: var(--off); }
   .empty { color: var(--muted); padding: 14px; text-align: center; }
   .flag { font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+  .btn { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .msg { font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -65,6 +71,12 @@
     <h1>QQ 看门狗 · 状态看板</h1>
     <div class="meta" id="meta">加载中…</div>
   </header>
+  <div class="toolbar">
+    <button class="btn" data-act="run_cycle">立即探活一轮</button>
+    <button class="btn" data-act="test">发送测试告警</button>
+    <button class="btn" data-act="mute" data-minutes="60">全部静默 1 小时</button>
+    <span class="msg" id="actionMsg"></span>
+  </div>
   <div class="strip" id="strip"></div>
   <section class="grid" id="targets"></section>
   <h2 style="font-size:15px;margin:18px 0 8px">最近事件</h2>
@@ -99,6 +111,12 @@
         const flags = [];
         if (t.acked) flags.push("已确认");
         if (t.escalated) flags.push("已升级");
+        const tgtAttr = esc(t.target);
+        const row = '<div class="row">'
+          + '<button class="btn" data-act="probe" data-target="' + tgtAttr + '">立即探测</button>'
+          + (t.state === "OFFLINE" ? '<button class="btn primary" data-act="ack" data-target="' + tgtAttr + '">确认</button>' : "")
+          + '<button class="btn" data-act="mute" data-minutes="60" data-target="' + tgtAttr + '">静默 1h</button>'
+          + "</div>";
         return '<div class="card"><h2><span>' + esc(t.target) + '</span>'
           + '<span class="badge st-' + esc(t.state) + '">' + esc(t.state) + "</span></h2>"
           + '<div class="kv"><span class="k">连续失败 / 成功</span><span class="v">' + esc(t.fail_streak) + " / " + esc(t.ok_streak) + (flags.length ? '<span class="flag">' + esc(flags.join(" · ")) + "</span>" : "") + "</span></div>"
@@ -106,6 +124,7 @@
           + (t.last_error ? '<div class="kv"><span class="k">最后错误</span><span class="v err">' + esc(t.last_error) + "</span></div>" : "")
           + '<div class="kv"><span class="k">今日掉线</span><span class="v">' + esc(t.today_offline) + " 次 / " + (t.today_offline_seconds > 0 ? esc(fmtDur(t.today_offline_seconds)) : "—") + "</span></div>"
           + '<div class="kv"><span class="k">近 7 天</span><span class="v">' + esc(t.week_offline) + " 次 / 最长 " + (t.week_max_offline_seconds > 0 ? esc(fmtDur(t.week_max_offline_seconds)) : "—") + "</span></div>"
+          + row
           + "</div>";
       }).join("");
       $("targets").innerHTML = cards || '<div class="card empty">暂无监控目标</div>';
@@ -130,6 +149,45 @@
         $("meta").textContent = "加载失败：" + (err && err.message ? err.message : err);
       }
     }
+    let busy = false;
+    async function doAction(payload) {
+      if (!bridge || typeof bridge.apiPost !== "function") return;
+      const msg = $("actionMsg");
+      busy = true;
+      msg.textContent = "执行中…";
+      try {
+        const res = await bridge.apiPost("dashboard", payload);
+        if (res && res.ok) {
+          let text = "完成：" + payload.action;
+          if (payload.action === "probe") {
+            text = "探测 " + res.target + "：" + (res.online ? "在线" : "离线") + "（" + res.elapsed_ms + "ms）";
+          } else if (payload.action === "ack") {
+            text = "已确认：" + ((res.acked || []).join(", ") || "无离线目标");
+          } else if (payload.action === "mute") {
+            text = "已静默 " + res.minutes + " 分钟";
+          } else if (payload.action === "test") {
+            text = "测试告警已发送";
+          } else if (payload.action === "run_cycle") {
+            text = "已完成一轮探活";
+          }
+          msg.textContent = text;
+        } else {
+          msg.textContent = "失败：" + ((res && res.error) || "未知错误");
+        }
+        await refresh();
+      } catch (err) {
+        msg.textContent = "失败：" + (err && err.message ? err.message : err);
+      }
+      busy = false;
+    }
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-act]");
+      if (!btn || busy) return;
+      const payload = { action: btn.dataset.act };
+      if (btn.dataset.target) payload.target = btn.dataset.target;
+      if (btn.dataset.minutes) payload.minutes = Number(btn.dataset.minutes);
+      doAction(payload);
+    });
     if (bridge && typeof bridge.ready === "function") {
       bridge.ready().then(refresh);
     } else {

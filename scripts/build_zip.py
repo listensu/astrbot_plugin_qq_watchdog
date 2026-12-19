@@ -18,6 +18,7 @@ WHITELIST = [
     "dispatcher.py",
     "store.py",
     "i18n.py",
+    "group_watch.py",
     "metadata.yaml",
     "_conf_schema.json",
     "requirements.txt",
@@ -36,6 +37,8 @@ WHITELIST = [
 
 
 def build(out_path: pathlib.Path) -> pathlib.Path:
+    if len(set(WHITELIST)) != len(WHITELIST):
+        raise SystemExit("duplicate entries in WHITELIST")
     missing = [rel for rel in WHITELIST if not (ROOT / rel).is_file()]
     if missing:
         raise SystemExit(f"missing files: {missing}")

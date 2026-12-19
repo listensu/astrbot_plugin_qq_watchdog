@@ -519,12 +519,13 @@ def test_button_handlers_ack_mute_probe(tmp_path, monkeypatch) -> None:
     assert "已静默" in text3
     assert p.sm.is_muted() and p._extra_sms["B"].is_muted()
 
-    # 注册了视图后端接口
+    # 注册了视图后端接口与 Prometheus 指标端点
     p._register_web_api()
-    assert ctx.registered_web_apis
-    route, _handler, methods, _desc = ctx.registered_web_apis[-1]
+    routes = {r[0]: r for r in ctx.registered_web_apis}
+    route, _handler, methods, _desc = routes["/astrbot_plugin_qq_watchdog/dashboard"]
     assert route == "/astrbot_plugin_qq_watchdog/dashboard"
-    assert methods == ["GET"]
+    assert methods == ["GET", "POST"]
+    assert "/astrbot_plugin_qq_watchdog/metrics" in routes
 
 
 def test_platform_notifier_builds_action_row(tmp_path, monkeypatch) -> None:

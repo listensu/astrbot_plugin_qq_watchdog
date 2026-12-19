@@ -7,6 +7,8 @@
                   secret 非空时在 URL 追加 timestamp + sign（HMAC-SHA256）
     * feishu   —— 飞书自定义机器人：{"msg_type":"text","content":{"text":...}}；
                   secret 非空时在 body 追加 timestamp + sign（HMAC-SHA256）
+    * bark / pushplus / serverchan —— 个人推送预设（见 README）
+    * discord / slack / telegram / gotify / ntfy —— 更多推送渠道预设
 
 secret 只用于签名，不写日志。
 """
@@ -34,6 +36,11 @@ WEBHOOK_TYPES = (
     "bark",
     "pushplus",
     "serverchan",
+    "discord",
+    "slack",
+    "telegram",
+    "gotify",
+    "ntfy",
 )
 
 
@@ -128,6 +135,40 @@ class WebhookNotifier(BaseNotifier):
             headers["Content-Type"] = "application/x-www-form-urlencoded; charset=utf-8"
             return self.url, {"title": title, "desp": text}, headers
 
+        if self.webhook_type == "discord":
+            # Discord Webhook：content 上限 2000 字。
+            return self.url, {"content": content[:1900]}, headers
+
+        if self.webhook_type == "slack":
+            # Slack Incoming Webhook：text 字段。
+            return self.url, {"text": content[:3000]}, headers
+
+        if self.webhook_type == "telegram":
+            # Telegram Bot API：URL 形如 https://api.telegram.org/bot<token>/sendMessage，
+            # secret 填 chat_id（可选）。
+            body: dict[str, Any] = {
+                "text": content[:4000],
+                "disable_web_page_preview": True,
+            }
+            if self.secret:
+                body["chat_id"] = self.secret
+            return self.url, body, headers
+
+        if self.webhook_type == "gotify":
+            # Gotify：URL 填 https://host/message，secret 作 X-Gotify-Key。
+            if self.secret:
+                headers["X-Gotify-Key"] = self.secret
+            return (
+                self.url,
+                {"title": title or "QQ Watchdog", "message": text, "priority": 5},
+                headers,
+            )
+
+        if self.webhook_type == "ntfy":
+            # ntfy：POST 到 https://ntfy.sh/<topic>，正文纯文本（含标题）。
+            headers = {"Content-Type": "text/plain; charset=utf-8"}
+            return self.url, content, headers
+
         # generic：通用 JSON；secret 作为 Bearer 头。
         if self.secret:
             headers["Authorization"] = f"Bearer {self.secret}"
@@ -138,12 +179,19 @@ class WebhookNotifier(BaseNotifier):
             logger.warning("[webhook] URL 为空，跳过")
             return False
         url, payload, headers = self.build_request(title, text)
-        is_form = "x-www-form-urlencoded" in headers.get("Content-Type", "")
+        content_type = headers.get("Content-Type", "")
+        is_form = "x-www-form-urlencoded" in content_type
+        is_text = content_type.startswith("text/plain")
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 if is_form:
                     resp = await asyncio.wait_for(
                         client.post(url, data=payload, headers=headers),
+                        timeout=self.timeout,
+                    )
+                elif is_text:
+                    resp = await asyncio.wait_for(
+                        client.post(url, content=str(payload), headers=headers),
                         timeout=self.timeout,
                     )
                 else:

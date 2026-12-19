@@ -51,7 +51,7 @@
     },
     "webhook_type": {
       "description": "  └ Webhook type",
-      "hint": "generic posts a title/text JSON (optional Bearer); wecom/dingtalk/feishu use their group-bot formats (signed automatically with a secret); bark/pushplus/serverchan are personal push presets.",
+      "hint": "generic=title/text JSON with optional Bearer; wecom/dingtalk/feishu use group-bot formats (signed automatically with secret); bark/pushplus/serverchan are personal presets; discord/slack/telegram/gotify/ntfy are additional push presets.",
       "labels": [
         "Generic JSON",
         "WeCom bot",
@@ -59,7 +59,12 @@
         "Feishu bot",
         "Bark",
         "PushPlus",
-        "ServerChan"
+        "ServerChan",
+        "Discord",
+        "Slack",
+        "Telegram",
+        "Gotify",
+        "ntfy"
       ]
     },
     "platform_enable": {
@@ -102,9 +107,29 @@
       "description": "Escalation channels",
       "hint": "Channels used for escalation notices; leave empty to use all enabled channels."
     },
+    "escalate_stages": {
+      "description": "Multi-stage escalation chain (optional)",
+      "hint": "One rule per item: `delay_seconds:channel1,channel2` (e.g. 300:webhook, 900:email,webhook,platform); overrides the single-stage settings above when non-empty."
+    },
     "aggregate_alerts": {
       "description": "Aggregate simultaneous multi-target alerts",
       "hint": "Merge 2+ targets going offline/recovering in the same probe cycle into one summary alert."
+    },
+    "flap_window": {
+      "description": "Flap suppression window (seconds)",
+      "hint": "0 disables. Repeated offline events within the window reaching flap_hits emit one flapping alert and suppress recoveries until stable for a full window."
+    },
+    "flap_hits": {
+      "description": "Flap threshold (offline events)",
+      "hint": "Number of offline events within flap_window that marks the target as flapping."
+    },
+    "daily_summary_enable": {
+      "description": "Daily summary push",
+      "hint": "Push yesterday's and last-7-days availability and outage stats once per day through configured channels."
+    },
+    "daily_summary_time": {
+      "description": "Daily summary time (HH:MM)",
+      "hint": "Local time; sent on the first probe cycle after that time each day."
     },
     "watch_target": {
       "description": "Monitored adapter (type or instance ID)",
@@ -113,6 +138,10 @@
     "watch_targets": {
       "description": "Multi-target watch list (optional)",
       "hint": "Add multiple instance IDs or adapter type names (one per item); each target gets its own state machine, alerts and stats. Leave empty to watch only watch_target above."
+    },
+    "service_targets": {
+      "description": "Generic service health targets (optional)",
+      "hint": "One per item: name=http://host/path or name=tcp://host:port; shares state machine, alerts and stats with platform targets."
     },
     "enabled": {
       "description": "Enable background monitoring",
@@ -166,6 +195,10 @@
       "description": "Group idle timeout (seconds)",
       "hint": "A watched group with no new message for this many seconds makes the probe fail; 0 disables."
     },
+    "check_group_events": {
+      "description": "Group events (removed from group / muted)",
+      "hint": "Uses the OneBot HTTP API derived from http_status_url to detect the bot being removed from a watched group or muted in it."
+    },
     "quiet_hours": {
       "description": "Quiet hours",
       "hint": "e.g. 23:00-07:00, no alerts during this window; empty disables."
@@ -198,6 +231,22 @@
     "recover_template": {
       "description": "Recovery notice template",
       "hint": "Same placeholders as above."
+    },
+    "repeat_template": {
+      "description": "Still-offline reminder template (empty = built-in)",
+      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action}"
+    },
+    "escalate_template": {
+      "description": "Escalation template (empty = built-in)",
+      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action} {level}"
+    },
+    "flap_template": {
+      "description": "Flapping template (empty = built-in)",
+      "hint": "Placeholders: {event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action}"
+    },
+    "aggregate_template": {
+      "description": "Multi-target aggregate template (empty = built-in)",
+      "hint": "Placeholders: {time} {lines} {n} {event}"
     },
     "admins_only": {
       "description": "Admin-only commands",

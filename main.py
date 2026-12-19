@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 import time
 from datetime import datetime
@@ -25,9 +26,17 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools
 
 from .dispatcher import ChannelBreaker, dispatch
-from .i18n import format_duration, probe_method_label, t
+from .group_watch import GroupEventWatcher
+from .i18n import (
+    AGGREGATE_FIELDS,
+    ALERT_FIELDS,
+    format_duration,
+    probe_method_label,
+    t,
+    unknown_template_fields,
+)
 from .notifiers import BaseNotifier, EmailNotifier, PlatformNotifier, WebhookNotifier
-from .probe import PlatformProbe
+from .probe import PlatformProbe, ServiceProbe, parse_service_targets
 from .state_machine import Transition, WatchState, WatchStateMachine
 from .store import WatchStore
 
@@ -56,6 +65,8 @@ COMMAND_ALIASES: dict[str, set[str]] = {
     "wd_ack": {"看门狗确认"},
     "wd_report": {"看门狗报告"},
     "wd_diag": {"看门狗诊断"},
+    "wd_check": {"看门狗检查"},
+    "wd_export": {"看门狗导出"},
     "wd_on": {"看门狗开启"},
     "wd_off": {"看门狗关闭"},
     "wd_help": {"看门狗帮助"},
@@ -224,6 +235,43 @@ def _fmt_ts(ts: Any) -> str:
     return datetime.fromtimestamp(val).strftime("%m-%d %H:%M:%S")
 
 
+def _parse_hhmm(value: Any) -> tuple[int, int] | None:
+    """解析 HH:MM 配置；非法返回 None。"""
+    text = str(value or "").strip()
+    if ":" not in text:
+        return None
+    hour_s, minute_s = text.split(":", 1)
+    try:
+        hour, minute = int(hour_s), int(minute_s)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour, minute
+
+
+def _quiet_config_error(quiet: Any) -> str:
+    """检查 quiet_hours 配置格式，返回第一个非法片段（空串表示合法）。"""
+    text = str(quiet or "").strip()
+    if not text:
+        return ""
+    for part in re.split(r"[,，;；]", text):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" not in part:
+            return part
+        start_s, end_s = part.split("-", 1)
+        if _parse_hhmm(start_s) is None or _parse_hhmm(end_s) is None:
+            return part
+    return ""
+
+
+def _metrics_label(value: Any) -> str:
+    """转义 Prometheus 标签值。"""
+    return str(value).replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
+
+
 class QQWatchdogPlugin(Star):
     """QQ 看门狗插件主类。"""
 
@@ -261,9 +309,23 @@ class QQWatchdogPlugin(Star):
             threshold=_safe_int(self._cfg("channel_breaker_threshold", 3), 3),
             cooldown=_safe_int(self._cfg("channel_breaker_cooldown", 300), 300),
         )
-        # 监控目标：watch_targets 非空时覆盖 watch_target；首项为主目标（self.sm/self.probe）。
-        self._targets = self._configured_targets()
-        self._primary_target = self._targets[0]
+        # 平台监控目标：watch_targets 非空时覆盖 watch_target；首项为主目标（self.sm/self.probe）。
+        self._platform_targets = self._configured_targets()
+        # 通用服务探活目标（HTTP/TCP）：与平台目标共用状态机、告警与统计。
+        self._service_specs, self._service_config_errors = parse_service_targets(
+            self._cfg("service_targets", [])
+        )
+        self._service_spec_by_label = {sp.label: sp for sp in self._service_specs}
+        self._targets = list(self._platform_targets)
+        for spec in self._service_specs:
+            if spec.label in self._targets:
+                self._service_config_errors.append(
+                    f"服务目标名称与平台目标重复：{spec.label}"
+                )
+                self._service_spec_by_label.pop(spec.label, None)
+                continue
+            self._targets.append(spec.label)
+        self._primary_target = self._platform_targets[0]
         self.sm = self._new_state_machine()
         self.sm.load(self._load_target_state(self._primary_target))
         self._extra_sms: dict[str, WatchStateMachine] = {}
@@ -271,10 +333,12 @@ class QQWatchdogPlugin(Star):
             extra_sm = self._new_state_machine()
             extra_sm.load(self._load_target_state(extra_target))
             self._extra_sms[extra_target] = extra_sm
-        self._extra_probes: dict[str, PlatformProbe] = {}
+        self._extra_probes: dict[str, Any] = {}
         # 群消息活跃度基线（多个探活器共享：消息事件写入，探活时读取）。
         self._group_last_msg: dict[str, float] = {}
-        self.probe = None  # type: ignore[assignment]
+        # 群事件巡检器（按需延迟创建，首次巡检只建基线）。
+        self._group_watcher: GroupEventWatcher | None = None
+        self.probe: Any = None
         self._init_probe()
 
     # ------------------------------------------------------------------
@@ -590,6 +654,9 @@ class QQWatchdogPlugin(Star):
             if target_override is not None and str(target_override).strip()
             else str(self._cfg("watch_target", "aiocqhttp") or "aiocqhttp")
         )
+        # 通用服务目标不是平台实例，直接返回名称（由 ServiceProbe 探活）。
+        if target in getattr(self, "_service_spec_by_label", {}):
+            return target
         mgr = getattr(self.context, "platform_manager", None)
         insts = list(getattr(mgr, "platform_insts", None) or [])
         metas: list[tuple[str, str]] = []
@@ -663,7 +730,11 @@ class QQWatchdogPlugin(Star):
         if target == self._primary_target:
             self.store.set_state(snap)
 
-    def _make_probe(self, platform_id: str) -> PlatformProbe:
+    def _make_probe(self, target: str) -> Any:
+        """按目标构造探活器：服务目标用 ServiceProbe，平台目标用 PlatformProbe。"""
+        spec = self._service_spec_by_label.get(target)
+        if spec is not None:
+            return ServiceProbe(spec, timeout=float(self._cfg("probe_timeout", 5) or 5))
         raw_groups = self._cfg("watch_groups", [])
         if isinstance(raw_groups, str):
             raw_groups = re.split(r"[,，;；\s]+", raw_groups)
@@ -674,7 +745,7 @@ class QQWatchdogPlugin(Star):
         )
         return PlatformProbe(
             context=self.context,
-            platform_id=platform_id,
+            platform_id=self._resolve_platform_id(target),
             http_status_url=str(self._cfg("http_status_url", "")),
             heartbeat_timeout=_safe_int(self._cfg("heartbeat_timeout", 120), 120),
             timeout=float(self._cfg("probe_timeout", 5) or 5),
@@ -686,10 +757,9 @@ class QQWatchdogPlugin(Star):
 
     def _init_probe(self) -> None:
         """按配置构造探活器（主目标 + 附加目标）。"""
-        self.probe = self._make_probe(self._resolve_platform_id(self._primary_target))
+        self.probe = self._make_probe(self._primary_target)
         self._extra_probes = {
-            target: self._make_probe(self._resolve_platform_id(target))
-            for target in self._targets[1:]
+            target: self._make_probe(target) for target in self._targets[1:]
         }
 
     # ------------------------------------------------------------------
@@ -701,6 +771,10 @@ class QQWatchdogPlugin(Star):
         # 把用户输入的授权码按 MD5 同步为指纹（只存摘要）。
         await self._load_secret_fingerprint()
         self._init_probe()
+        if self._service_config_errors:
+            self.logger.warning(
+                "service_targets 配置问题：%s", "；".join(self._service_config_errors)
+            )
         self._register_web_api()
         self._stop_event.clear()
         if self._task and not self._task.done():
@@ -733,6 +807,8 @@ class QQWatchdogPlugin(Star):
             try:
                 if self._cfg("enabled", True):
                     await self._run_probe_cycle()
+                else:
+                    await self._maybe_daily_summary()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -764,9 +840,21 @@ class QQWatchdogPlugin(Star):
         # 恢复时优先补发此前未送达的告警；其余周期按退避节奏重试。
         recovered = any(ev == "recover" for ev, _, _ in actions)
         await self._flush_undelivered(force=recovered)
+        try:
+            await self._check_group_events()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - 群事件巡检失败不影响主监控
+            self.logger.warning("群事件巡检异常: %s: %s", type(exc).__name__, exc)
+        try:
+            await self._maybe_daily_summary()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("每日摘要异常: %s: %s", type(exc).__name__, exc)
 
     async def _run_target_cycle(
-        self, target: str, sm: WatchStateMachine, probe: PlatformProbe
+        self, target: str, sm: WatchStateMachine, probe: Any
     ) -> list[tuple[str, str, WatchStateMachine]]:
         """对单个目标执行一次探活 → 状态推进；返回本轮待发告警动作列表。"""
         # 平台实例可能在 initialize 之后才加载完成，每轮动态解析实例 ID。
@@ -775,21 +863,23 @@ class QQWatchdogPlugin(Star):
         muted = sm.is_muted() or self._quiet_now()
         # 下线告警视为紧急：静默时段仍可发送（可配置）。
         urgent = result is not None and not result.ok
+        urgent_ok = urgent and bool(self._cfg("quiet_urgent_exception", True))
         prev_last_alert = float(sm.snapshot.last_alert_ts or 0.0)
         prev_alert_count = int(sm.snapshot.alert_count or 0)
         transition = sm.on_probe(
             result.ok,
             reason=result.reason,
             muted=muted,
-            urgent=urgent and bool(self._cfg("quiet_urgent_exception", True)),
+            urgent=urgent_ok,
         )
         now = time.time()
         event_duration = self._record_transition_stats(transition, sm, target)
 
         if transition.event == "recover":
-            # 恢复后清除本次离线的确认/升级标记，下次掉线重新计时。
+            # 恢复后清除本次离线的确认/升级级别，下次掉线重新计时。
             sm.snapshot.acked = False
             sm.snapshot.escalated = False
+            sm.snapshot.escalate_level = 0
 
         if transition.changed:
             self.logger.info(
@@ -803,6 +893,46 @@ class QQWatchdogPlugin(Star):
         if transition.suppressed:
             self.logger.info("告警被抑制（冷却/静默）")
 
+        # ---- 抖动抑制（flapping）：窗口内反复掉线合并为一次抖动告警 ----
+        snap = sm.snapshot
+        flap_window = _safe_int(self._cfg("flap_window", 0), 0)
+        flap_hits = max(2, _safe_int(self._cfg("flap_hits", 3), 3))
+        flap_enabled = flap_window > 0
+        suppressed_by_flap = False
+        flap_notice = False
+        calm_recover = False
+        if not flap_enabled and snap.flapping:
+            snap.flapping = False
+            snap.flap_count = 0
+            snap.flap_window_start = 0.0
+            snap.flap_recover_ts = 0.0
+        if flap_enabled:
+            if transition.event == "offline":
+                ws = float(snap.flap_window_start or 0.0)
+                if ws <= 0 or (now - ws) > flap_window:
+                    snap.flap_window_start = now
+                    snap.flap_count = 1
+                else:
+                    snap.flap_count = int(snap.flap_count or 0) + 1
+                if not snap.flapping and int(snap.flap_count) >= flap_hits:
+                    snap.flapping = True
+                    flap_notice = True
+                if snap.flapping:
+                    suppressed_by_flap = True
+                    snap.flap_recover_ts = 0.0
+            elif transition.event == "recover" and snap.flapping:
+                suppressed_by_flap = True
+                snap.flap_recover_ts = now
+            elif sm.state == WatchState.ONLINE and snap.flapping:
+                rts = float(snap.flap_recover_ts or 0.0)
+                if rts > 0 and (now - rts) >= flap_window:
+                    # 稳定在线满一个窗口：发一条恢复通知并清零抖动标记。
+                    snap.flapping = False
+                    snap.flap_count = 0
+                    snap.flap_window_start = 0.0
+                    snap.flap_recover_ts = 0.0
+                    calm_recover = True
+
         # 持续离线（探活前已是 OFFLINE）：是否重发交给 repeat_alert_interval / 升级策略，
         # 回滚状态机冷却到期时记账的 last_alert_ts/alert_count，避免“没发送却算最近告警”。
         continued_offline = (
@@ -810,6 +940,16 @@ class QQWatchdogPlugin(Star):
         )
         alert_event = transition.event if transition.should_alert else None
         if alert_event and continued_offline:
+            alert_event = None
+            sm.snapshot.last_alert_ts = prev_last_alert
+            sm.snapshot.alert_count = prev_alert_count
+        if flap_notice:
+            alert_event = "flap" if (not muted or urgent_ok) else None
+            if alert_event:
+                sm.snapshot.last_alert_ts = now
+                sm.snapshot.alert_count += 1
+        elif suppressed_by_flap and alert_event in ("offline", "recover"):
+            # 抖动期间抑制重复的掉线/恢复通知，并回滚状态机记账。
             alert_event = None
             sm.snapshot.last_alert_ts = prev_last_alert
             sm.snapshot.alert_count = prev_alert_count
@@ -833,14 +973,19 @@ class QQWatchdogPlugin(Star):
         actions: list[tuple[str, str, WatchStateMachine]] = []
         if alert_event:
             actions.append((alert_event, target, sm))
+        elif calm_recover:
+            actions.append(("recover", target, sm))
         elif continued_offline:
             if self._repeat_alert_due(now, muted, sm):
                 actions.append(("repeat", target, sm))
                 sm.snapshot.last_alert_ts = time.time()
                 sm.snapshot.alert_count += 1
                 self._persist_target_state(target, sm)
-            if self._escalate_due(now, muted, sm):
+            nxt = self._next_escalation(now, muted=muted, sm=sm)
+            if nxt is not None:
+                level, _chans = nxt
                 actions.append(("escalate", target, sm))
+                sm.snapshot.escalate_level = level
                 sm.snapshot.escalated = True
                 sm.snapshot.last_alert_ts = time.time()
                 sm.snapshot.alert_count += 1
@@ -868,7 +1013,9 @@ class QQWatchdogPlugin(Star):
                     event,
                     target=target,
                     sm=sm,
-                    channels=self._escalate_channels(),
+                    channels=self._escalate_channels_for(
+                        int(sm.snapshot.escalate_level or 0)
+                    ),
                 )
             else:
                 await self._emit_alert(event, target=target, sm=sm)
@@ -991,7 +1138,7 @@ class QQWatchdogPlugin(Star):
         return last > 0 and (now - last) >= interval
 
     def _escalate_channels(self) -> list[str]:
-        """升级通知使用的渠道列表；空列表=沿用全部启用渠道。"""
+        """单级升级通知使用的手动/旧配置渠道列表；空列表=沿用全部启用渠道。"""
         raw = self._cfg("escalate_channels", [])
         if isinstance(raw, str):
             raw = re.split(r"[,，;；\s]+", raw)
@@ -999,22 +1146,93 @@ class QQWatchdogPlugin(Star):
             return []
         return [str(x).strip() for x in raw if str(x).strip()]
 
-    def _escalate_due(
-        self, now: float, muted: bool = False, sm: WatchStateMachine | None = None
-    ) -> bool:
-        """是否该发“未确认升级通知”：离线持续超过 escalate_after 且未确认/未升级。"""
+    def _parse_escalate_stages(self) -> tuple[list[tuple[int, list[str]]], list[str]]:
+        """解析多级升级链，返回 (stages, errors)。
+
+        stages 每项为 ``(延迟秒数, 渠道列表)``，按延迟升序。``escalate_stages``
+        非空时生效；为空且 ``escalate_after>0`` 时退化为单级旧配置。
+        """
+        raw = self._cfg("escalate_stages", [])
+        items: list[Any] = []
+        if isinstance(raw, str):
+            lines = [x.strip() for x in raw.replace("；", "\n").splitlines()]
+            lines = [x for x in lines if x]
+            if len(lines) <= 1:
+                lines = [x.strip() for x in re.split(r"[,，;；]", raw) if x.strip()]
+            items = lines
+        elif isinstance(raw, (list, tuple)):
+            items = list(raw)
+        stages: list[tuple[int, list[str]]] = []
+        errors: list[str] = []
+        for item in items:
+            text = str(item).strip()
+            if not text:
+                continue
+            if ":" not in text:
+                errors.append(f"{text}（应为 延迟秒数:渠道1,渠道2）")
+                continue
+            delay_s, chans_s = text.split(":", 1)
+            try:
+                delay = int(str(delay_s).strip())
+            except (TypeError, ValueError):
+                errors.append(f"{text}（延迟秒数无效）")
+                continue
+            if delay <= 0:
+                errors.append(f"{text}（延迟秒数需大于 0）")
+                continue
+            chans = [c.strip() for c in re.split(r"[,，/|]", chans_s) if c.strip()]
+            stages.append((delay, chans))
+        stages.sort(key=lambda x: x[0])
+        if not items:
+            after = _safe_int(self._cfg("escalate_after", 0), 0)
+            if after > 0:
+                stages = [(after, self._escalate_channels())]
+        return stages, errors
+
+    def _escalate_channels_for(self, level: int) -> list[str]:
+        """第 level 级升级通知使用的渠道；找不到时回退旧配置。"""
+        stages, _ = self._parse_escalate_stages()
+        if 1 <= level <= len(stages):
+            return stages[level - 1][1]
+        return self._escalate_channels()
+
+    def _next_escalation(
+        self,
+        now: float,
+        muted: bool = False,
+        sm: WatchStateMachine | None = None,
+    ) -> tuple[int, list[str]] | None:
+        """返回下一级待发升级 (级别, 渠道)，无则 None；支持多级链。"""
         sm = sm or self.sm
-        if muted or sm.state != WatchState.OFFLINE:
-            return False
-        if sm.snapshot.acked or sm.snapshot.escalated:
-            return False
-        after = _safe_int(self._cfg("escalate_after", 0), 0)
-        if after <= 0:
-            return False
+        if muted or sm.state != WatchState.OFFLINE or sm.snapshot.acked:
+            return None
+        stages, _ = self._parse_escalate_stages()
+        if not stages:
+            return None
+        cur = int(sm.snapshot.escalate_level or 0)
+        if sm.snapshot.escalated and cur <= 0:
+            # 兼容旧快照只记录了 escalated 的情况，视为已发过第 1 级。
+            cur = 1
         start = float(sm.snapshot.offline_since or 0.0) or float(
             sm.snapshot.last_alert_ts or 0.0
         )
-        return start > 0 and (now - start) >= after
+        if start <= 0:
+            return None
+        elapsed = now - start
+        target_idx: int | None = None
+        for idx in range(cur, len(stages)):
+            after, _chans = stages[idx]
+            if elapsed >= after:
+                target_idx = idx
+        if target_idx is None:
+            return None
+        return target_idx + 1, stages[target_idx][1]
+
+    def _escalate_due(
+        self, now: float, muted: bool = False, sm: WatchStateMachine | None = None
+    ) -> bool:
+        """是否该发“未确认升级通知”（兼容单级布尔接口）。"""
+        return self._next_escalation(now, muted=muted, sm=sm) is not None
 
     def _quiet_now(self, now: Any = None) -> bool:
         """当前是否处于静默（支持多段时段、生效星期、全天静默日期）。"""
@@ -1125,6 +1343,135 @@ class QQWatchdogPlugin(Star):
         return list(reversed(transitions))[: max(1, limit)]
 
     # ------------------------------------------------------------------
+    # 事件级检测（群事件）与每日摘要
+    # ------------------------------------------------------------------
+    def _ensure_group_watcher(self) -> GroupEventWatcher | None:
+        """按需构造群事件巡检器；未启用/缺少配置时返回 None。"""
+        if not bool(self._cfg("check_group_events", False)):
+            return None
+        base = str(self._cfg("http_status_url", "") or "").strip()
+        if not base:
+            return None
+        raw = self._cfg("watch_groups", [])
+        if isinstance(raw, str):
+            raw = re.split(r"[,，;；\s]+", raw)
+        groups = (
+            [str(g).strip() for g in raw if str(g).strip()]
+            if isinstance(raw, (list, tuple))
+            else []
+        )
+        if not groups:
+            return None
+        if self._group_watcher is None:
+            self._group_watcher = GroupEventWatcher(
+                base, groups, timeout=float(self._cfg("probe_timeout", 5) or 5)
+            )
+        return self._group_watcher
+
+    async def _check_group_events(self) -> None:
+        """执行一次群事件巡检并发送专项告警（不经过状态机）。"""
+        watcher = self._ensure_group_watcher()
+        if watcher is None:
+            return
+        events = await watcher.check()
+        if not events:
+            return
+        umo = str(self._cfg("platform_umo", "") or "") or None
+        locale = await self._get_locale_for(umo)
+        for ev in events:
+            kind = str(ev.get("kind", ""))
+            group = str(ev.get("group", ""))
+            if kind == "group_gone":
+                title = t("alert_title_group_gone", locale, group=group)
+                body = t("alert_group_gone", locale, group=group, time=_now_text())
+            elif kind == "group_back":
+                title = t("alert_title_group_back", locale, group=group)
+                body = t("alert_group_back", locale, group=group, time=_now_text())
+            elif kind == "muted":
+                title = t("alert_title_muted", locale, group=group)
+                body = t(
+                    "alert_muted",
+                    locale,
+                    group=group,
+                    until=_fmt_ts(ev.get("until")),
+                    time=_now_text(),
+                )
+            elif kind == "unmuted":
+                title = t("alert_title_unmuted", locale, group=group)
+                body = t("alert_unmuted", locale, group=group, time=_now_text())
+            else:
+                continue
+            self.logger.info("群事件：%s group=%s", kind, group)
+            await self._send_rendered(f"group:{kind}", title, body, f"group:{group}")
+
+    async def _maybe_daily_summary(self, now: datetime | None = None) -> bool:
+        """到点后每天发送一次昨日/近 7 天摘要；已发过返回 False。"""
+        if not bool(self._cfg("daily_summary_enable", False)):
+            return False
+        parsed = _parse_hhmm(self._cfg("daily_summary_time", "08:00"))
+        if parsed is None:
+            return False
+        now = now or datetime.now()
+        if (now.hour, now.minute) < parsed:
+            return False
+        today = now.strftime("%Y-%m-%d")
+        meta = self.store.get_meta()
+        if meta.get("daily_summary_date") == today:
+            return False
+        title, body = await self._render_daily_summary(now)
+        await self._send_rendered("daily", title, body, "daily")
+        meta["daily_summary_date"] = today
+        self.store.set_meta(meta)
+        self.logger.info("已发送每日摘要（%s）", today)
+        return True
+
+    async def _render_daily_summary(
+        self, now: datetime | None = None
+    ) -> tuple[str, str]:
+        """渲染每日摘要：昨日与近 7 天可用率 / 掉线次数 / 离线时长。"""
+        now = now or datetime.now()
+        now_ts = now.timestamp()
+        umo = str(self._cfg("platform_umo", "") or "") or None
+        locale = await self._get_locale_for(umo)
+        date_label = datetime.fromtimestamp(now_ts - 86400).strftime("%Y-%m-%d")
+        title = t("daily_title", locale, date=date_label)
+        lines: list[str] = []
+        y_keys = [_day_key(now_ts - 86400)]
+        w_keys = [_day_key(now_ts - 86400 - i * 86400) for i in range(7)]
+        for tgt in self._targets:
+            bucket = self._stats_bucket(tgt)
+            days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+            yd = _sum_days(days, y_keys)
+            wk = _sum_days(days, w_keys)
+            up_y = max(0.0, 100.0 * (1.0 - float(yd["offline_seconds"]) / 86400.0))
+            up_w = max(
+                0.0, 100.0 * (1.0 - float(wk["offline_seconds"]) / (7 * 86400.0))
+            )
+            lines.append(
+                t(
+                    "cmd_daily_line",
+                    locale,
+                    target=tgt,
+                    uptime=f"{up_y:.2f}",
+                    offline=yd["offline_count"],
+                    offline_time=(
+                        format_duration(yd["offline_seconds"], locale)
+                        if yd["offline_seconds"] > 0
+                        else "—"
+                    ),
+                )
+            )
+            lines.append(
+                t(
+                    "cmd_daily_week",
+                    locale,
+                    uptime=f"{up_w:.2f}",
+                    offline=wk["offline_count"],
+                )
+            )
+        return title, "\n".join(lines) if lines else title
+
+    # ------------------------------------------------------------------
     # 告警渲染与分发
     # ------------------------------------------------------------------
     async def _render_alert(
@@ -1136,6 +1483,8 @@ class QQWatchdogPlugin(Star):
         reason: str = "",
         duration: float = 0.0,
         target: str | None = None,
+        flap_count: int = 0,
+        level: int = 0,
     ) -> tuple[str, str]:
         """渲染标题与正文。event: offline / recover / repeat / test。
 
@@ -1153,7 +1502,7 @@ class QQWatchdogPlugin(Star):
         target_label = target or str(
             self._cfg("watch_target", "aiocqhttp") or "aiocqhttp"
         )
-        is_off = event in ("offline", "repeat", "escalate")
+        is_off = event in ("offline", "repeat", "escalate", "flap")
 
         if event == "repeat":
             action_key, title_key, body_key = (
@@ -1166,6 +1515,12 @@ class QQWatchdogPlugin(Star):
                 "action_offline",
                 "alert_title_escalate",
                 "alert_escalate",
+            )
+        elif event == "flap":
+            action_key, title_key, body_key = (
+                "action_offline",
+                "alert_title_flap",
+                "alert_flap",
             )
         elif is_off:
             action_key, title_key, body_key = (
@@ -1185,6 +1540,8 @@ class QQWatchdogPlugin(Star):
             event_text = t("event_repeat", locale)
         elif event == "escalate":
             event_text = t("event_escalate", locale)
+        elif event == "flap":
+            event_text = t("event_flap", locale)
         elif is_off:
             event_text = t("event_offline", locale)
         else:
@@ -1198,14 +1555,23 @@ class QQWatchdogPlugin(Star):
             "failures": failures,
             "action": t(action_key, locale),
             "duration": format_duration(duration, locale),
+            "flap_count": flap_count,
+            "flap_window": format_duration(
+                _safe_int(self._cfg("flap_window", 0), 0), locale
+            ),
+            "level": level,
         }
 
-        # WebUI 自定义模板优先；非法占位符由 i18n.t 兜底。
-        custom = (
-            self._cfg("alert_template", "")
-            if is_off
-            else self._cfg("recover_template", "")
-        )
+        # 按事件类型选择 WebUI 自定义模板；空串用内置文案，非法占位符回退内置。
+        template_key = {
+            "offline": "alert_template",
+            "test": "alert_template",
+            "recover": "recover_template",
+            "repeat": "repeat_template",
+            "escalate": "escalate_template",
+            "flap": "flap_template",
+        }.get(event, "alert_template")
+        custom = self._cfg(template_key, "")
         if event == "test":
             custom = self._cfg("alert_template", "")
         if custom:
@@ -1389,12 +1755,14 @@ class QQWatchdogPlugin(Star):
             umo=str(self._cfg("platform_umo", "") or "") or None,
             failures=(
                 sm.snapshot.fail_streak
-                if event in ("offline", "repeat", "escalate")
+                if event in ("offline", "repeat", "escalate", "flap")
                 else 0
             ),
             reason=sm.snapshot.last_error,
             duration=self._offline_duration_seconds(sm),
             target=target_label,
+            flap_count=int(sm.snapshot.flap_count or 0),
+            level=int(sm.snapshot.escalate_level or 0),
         )
         await self._send_rendered(event, title, body, target_label, channels=channels)
 
@@ -1435,6 +1803,17 @@ class QQWatchdogPlugin(Star):
                 time=_now_text(),
                 lines="\n".join(lines),
             )
+        custom = str(self._cfg("aggregate_template", "") or "")
+        if custom:
+            try:
+                body = custom.format(
+                    time=_now_text(),
+                    lines="\n".join(lines),
+                    n=len(items),
+                    event=event,
+                )
+            except (KeyError, IndexError, ValueError):
+                pass
         return title, body
 
     async def _emit_aggregate_alert(
@@ -2101,13 +2480,31 @@ class QQWatchdogPlugin(Star):
     # 插件可视化视图（views/status）后端数据
     # ------------------------------------------------------------------
     async def _web_dashboard(self):
-        """插件可视化视图的后端数据接口（GET）。"""
-        from astrbot.api.web import json_response
+        """插件可视化视图接口：GET 返回看板数据；POST 执行操作。"""
+        from astrbot.api.web import json_response, request
 
+        if str(getattr(request, "method", "GET")).upper() == "POST":
+            payload = await request.json(default={})
+            if not isinstance(payload, dict):
+                payload = {}
+            return json_response(
+                await self._dashboard_action(
+                    payload, username=getattr(request, "username", None)
+                )
+            )
         return json_response(self._dashboard_payload())
 
+    async def _web_metrics(self):
+        """Prometheus 文本指标端点（text/plain）。"""
+        from starlette.responses import Response
+
+        return Response(
+            self._metrics_text(),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
+
     def _register_web_api(self) -> None:
-        """向 AstrBot 注册视图后端接口（老版本框架无此能力时静默跳过）。"""
+        """向 AstrBot 注册视图数据/操作接口与 Prometheus 指标端点。"""
         register = getattr(self.context, "register_web_api", None)
         if not callable(register):
             return
@@ -2115,11 +2512,195 @@ class QQWatchdogPlugin(Star):
             register(
                 f"/{PLUGIN_NAME}/dashboard",
                 self._web_dashboard,
+                ["GET", "POST"],
+                "QQ Watchdog dashboard data (GET) and actions (POST) for plugin view",
+            )
+            register(
+                f"/{PLUGIN_NAME}/metrics",
+                self._web_metrics,
                 ["GET"],
-                "QQ Watchdog dashboard data for plugin view",
+                "QQ Watchdog Prometheus metrics",
             )
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("注册插件视图 Web API 失败: %s", exc)
+
+    async def _dashboard_action(
+        self, payload: dict[str, Any], username: str | None = None
+    ) -> dict[str, Any]:
+        """执行视图按钮操作：probe / ack / mute / test / run_cycle。"""
+        action = str(payload.get("action", "") or "").strip().lower()
+        target = str(payload.get("target", "") or "").strip()
+        targets = list(self._targets)
+        if username:
+            self.logger.info(
+                "视图操作 %s（user=%s, target=%s）", action, username, target
+            )
+        if action == "probe":
+            if target and target != "all":
+                if target not in targets:
+                    return {
+                        "ok": False,
+                        "action": action,
+                        "error": f"unknown target: {target}",
+                    }
+                tgt = target
+            else:
+                tgt = self._primary_target
+            probed = await self._probe_once(tgt)
+            if probed is None:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": f"unknown target: {tgt}",
+                }
+            _sm, _probe_obj, ok, method, reason, elapsed = probed
+            return {
+                "ok": True,
+                "action": action,
+                "target": tgt,
+                "online": ok,
+                "method": method,
+                "reason": reason,
+                "elapsed_ms": round(elapsed * 1000, 1),
+            }
+        if action == "ack":
+            if target and target != "all" and target not in targets:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": f"unknown target: {target}",
+                }
+            selected = targets if (not target or target == "all") else [target]
+            acked: list[str] = []
+            for tgt in selected:
+                sm_obj = (
+                    self.sm if tgt == self._primary_target else self._extra_sms[tgt]
+                )
+                if sm_obj.state == WatchState.OFFLINE:
+                    sm_obj.snapshot.acked = True
+                    self._persist_target_state(tgt, sm_obj)
+                    acked.append(tgt)
+            return {"ok": True, "action": action, "acked": acked}
+        if action == "mute":
+            try:
+                minutes = int(payload.get("minutes", 60))
+            except (TypeError, ValueError):
+                minutes = 60
+            minutes = max(0, min(minutes, 1440 * 7))
+            if target and target != "all":
+                if target not in targets:
+                    return {
+                        "ok": False,
+                        "action": action,
+                        "error": f"unknown target: {target}",
+                    }
+                sm_obj = (
+                    self.sm
+                    if target == self._primary_target
+                    else self._extra_sms[target]
+                )
+                if minutes == 0:
+                    sm_obj.unmute()
+                else:
+                    sm_obj.mute_for(minutes)
+                self._persist_target_state(target, sm_obj)
+            else:
+                self._apply_mute(minutes)
+            return {"ok": True, "action": action, "minutes": minutes}
+        if action == "test":
+            title, body = await self._render_alert("test")
+            await self._send_rendered("test", title, body, "test")
+            return {"ok": True, "action": action}
+        if action == "run_cycle":
+            await self._run_probe_cycle()
+            return {
+                "ok": True,
+                "action": action,
+                "dashboard": self._dashboard_payload(),
+            }
+        return {"ok": False, "action": action, "error": "unknown action"}
+
+    def _metrics_text(self) -> str:
+        """生成 Prometheus 文本指标（不依赖额外库）。"""
+        now = time.time()
+        state_code = {"ONLINE": 0, "SUSPECT": 1, "OFFLINE": 2, "RECOVERING": 3}
+        out: list[str] = []
+
+        def emit(name: str, help_text: str, samples: list[tuple[str, Any]]) -> None:
+            out.append(f"# HELP {name} {help_text}")
+            out.append(f"# TYPE {name} gauge")
+            for labels, value in samples:
+                out.append(f"{name}{labels} {value}")
+
+        emit(
+            "astrbot_watchdog_enabled",
+            "1 if monitoring is enabled, else 0",
+            [("", 1 if bool(self._cfg("enabled", True)) else 0)],
+        )
+        states: list[tuple[str, Any]] = []
+        fails: list[tuple[str, Any]] = []
+        acked: list[tuple[str, Any]] = []
+        flapping: list[tuple[str, Any]] = []
+        offline_today: list[tuple[str, Any]] = []
+        offline_secs: list[tuple[str, Any]] = []
+        uptime_7d: list[tuple[str, Any]] = []
+        for tgt in self._targets:
+            sm_obj = self.sm if tgt == self._primary_target else self._extra_sms[tgt]
+            lbl = f'{{target="{_metrics_label(tgt)}"}}'
+            states.append((lbl, state_code.get(sm_obj.state.value, -1)))
+            fails.append((lbl, int(sm_obj.snapshot.fail_streak or 0)))
+            acked.append((lbl, 1 if sm_obj.snapshot.acked else 0))
+            flapping.append((lbl, 1 if sm_obj.snapshot.flapping else 0))
+            bucket = self._stats_bucket(tgt)
+            days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+            today = _sum_days(days, [_day_key(now)])
+            week = _sum_days(days, [_day_key(now - i * 86400) for i in range(7)])
+            offline_today.append((lbl, int(today["offline_count"])))
+            offline_secs.append((lbl, round(float(today["offline_seconds"]), 3)))
+            up = max(
+                0.0, 100.0 * (1.0 - float(week["offline_seconds"]) / (7 * 86400.0))
+            )
+            uptime_7d.append((lbl, round(up, 3)))
+        emit(
+            "astrbot_watchdog_target_state",
+            "0=ONLINE 1=SUSPECT 2=OFFLINE 3=RECOVERING",
+            states,
+        )
+        emit("astrbot_watchdog_fail_streak", "Consecutive probe failures", fails)
+        emit("astrbot_watchdog_acked", "1 if offline alert is acknowledged", acked)
+        emit("astrbot_watchdog_flapping", "1 if target is flapping", flapping)
+        emit("astrbot_watchdog_offline_today", "Offline events today", offline_today)
+        emit(
+            "astrbot_watchdog_offline_seconds_today",
+            "Seconds offline today",
+            offline_secs,
+        )
+        emit(
+            "astrbot_watchdog_uptime_7d_percent",
+            "Uptime percentage over last 7 days",
+            uptime_7d,
+        )
+        emit(
+            "astrbot_watchdog_undelivered",
+            "Alerts waiting for resend",
+            [("", len(self.store.pending_undelivered()))],
+        )
+        breaker = self._breaker.snapshot()
+        breaker_samples: list[tuple[str, Any]] = []
+        for ch_name, st in breaker.items():
+            open_until = float(st.get("open_until", 0.0) or 0.0)
+            breaker_samples.append(
+                (
+                    f'{{channel="{_metrics_label(ch_name)}"}}',
+                    1 if open_until > now else 0,
+                )
+            )
+        emit(
+            "astrbot_watchdog_breaker_open",
+            "1 if the channel breaker is open",
+            breaker_samples,
+        )
+        return "\n".join(out) + "\n"
 
     def _dashboard_payload(self) -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
@@ -2141,6 +2722,9 @@ class QQWatchdogPlugin(Star):
                     "last_error": sm_obj.snapshot.last_error,
                     "acked": bool(sm_obj.snapshot.acked),
                     "escalated": bool(sm_obj.snapshot.escalated),
+                    "escalate_level": int(sm_obj.snapshot.escalate_level or 0),
+                    "flapping": bool(sm_obj.snapshot.flapping),
+                    "flap_count": int(sm_obj.snapshot.flap_count or 0),
                     "today_offline": today["offline_count"],
                     "today_offline_seconds": today["offline_seconds"],
                     "week_offline": week["offline_count"],
@@ -2326,6 +2910,178 @@ class QQWatchdogPlugin(Star):
         lines.append(t("cmd_diag_events", locale, events=ev_text))
         yield event.plain_result("".join(lines))
 
+    def _config_check_issues(self, locale: str = "zh-CN") -> list[str]:
+        """配置自检：返回人可读问题列表（空列表=通过）。"""
+        issues: list[str] = []
+        mgr = getattr(self.context, "platform_manager", None)
+        insts = list(getattr(mgr, "platform_insts", None) or [])
+        ids: set[str] = set()
+        names: set[str] = set()
+        for inst in insts:
+            try:
+                meta = inst.meta()
+                ids.add(str(meta.id))
+                names.add(str(meta.name))
+            except Exception:  # noqa: BLE001
+                continue
+        for target in self._platform_targets:
+            if target not in ids and target not in names:
+                issues.append(t("chk_target_unresolved", locale, target=target))
+        for err in self._service_config_errors:
+            issues.append(t("chk_service_bad", locale, detail=err))
+        warnings = self._channels_config_warnings()
+        for w in warnings:
+            issues.append(t("chk_channel", locale, detail=w))
+        if not warnings:
+            try:
+                has_channel = bool(self._build_notifiers())
+            except Exception:  # noqa: BLE001
+                has_channel = False
+            if not has_channel:
+                issues.append(t("chk_no_channel", locale))
+        template_fields = (
+            ("alert_template", ALERT_FIELDS),
+            ("recover_template", ALERT_FIELDS),
+            ("repeat_template", ALERT_FIELDS),
+            ("escalate_template", ALERT_FIELDS),
+            ("flap_template", ALERT_FIELDS),
+            ("aggregate_template", AGGREGATE_FIELDS),
+        )
+        for field, allowed in template_fields:
+            value = str(self._cfg(field, "") or "")
+            unknown = unknown_template_fields(value, allowed)
+            if unknown:
+                issues.append(
+                    t(
+                        "chk_template_unknown",
+                        locale,
+                        field=field,
+                        names=", ".join(unknown),
+                    )
+                )
+        _stages, stage_errors = self._parse_escalate_stages()
+        for err in stage_errors:
+            issues.append(t("chk_escalate_bad", locale, detail=err))
+        daily_time = str(self._cfg("daily_summary_time", "08:00") or "")
+        if daily_time and _parse_hhmm(daily_time) is None:
+            issues.append(t("chk_daily_time_bad", locale, value=daily_time))
+        quiet_bad = _quiet_config_error(self._cfg("quiet_hours", ""))
+        if quiet_bad:
+            issues.append(t("chk_quiet_bad", locale, value=quiet_bad))
+        return issues
+
+    @filter.command("wd_check", alias=COMMAND_ALIASES["wd_check"])
+    async def cmd_check(self, event: AstrMessageEvent) -> None:
+        """配置自检：目标解析、渠道必填、模板占位符、升级链/静默/摘要格式。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
+            return
+        locale = await self._locale(event)
+        issues = self._config_check_issues(locale)
+        if not issues:
+            yield event.plain_result(t("cmd_check_ok", locale))
+            return
+        header = t("cmd_check_header", locale, n=len(issues))
+        body = "\n".join(f"- {item}" for item in issues)
+        yield event.plain_result(header + body)
+
+    def _export_payload(self) -> dict[str, Any]:
+        """构造脱敏导出内容：状态、统计、事件、未送达摘要与非敏感设置。"""
+        now = time.time()
+        targets_snapshot: dict[str, Any] = {}
+        for tgt in self._targets:
+            sm_obj = self.sm if tgt == self._primary_target else self._extra_sms[tgt]
+            targets_snapshot[tgt] = sm_obj.snapshot.to_dict()
+        data = self.store.load()
+        raw_events = data.get("events")
+        events = raw_events if isinstance(raw_events, list) else []
+        pending = self.store.pending_undelivered()
+        settings = {
+            "enabled": bool(self._cfg("enabled", True)),
+            "probe_interval": _safe_int(self._cfg("probe_interval", 30), 30),
+            "offline_threshold": _safe_int(self._cfg("offline_threshold", 3), 3),
+            "online_threshold": _safe_int(self._cfg("online_threshold", 2), 2),
+            "alert_cooldown": _safe_int(self._cfg("alert_cooldown", 600), 600),
+            "watch_target": str(self._cfg("watch_target", "aiocqhttp")),
+            "watch_targets": list(self._platform_targets),
+            "service_targets": [f"{sp.label}:{sp.kind}" for sp in self._service_specs],
+            "dispatch_mode": str(self._cfg("dispatch_mode", "sequential")),
+            "channel_order": list(self._cfg("channel_order", []) or []),
+            "repeat_alert_interval": _safe_int(
+                self._cfg("repeat_alert_interval", 0), 0
+            ),
+            "escalate_after": _safe_int(self._cfg("escalate_after", 0), 0),
+            "escalate_stages": list(self._cfg("escalate_stages", []) or []),
+            "aggregate_alerts": bool(self._cfg("aggregate_alerts", True)),
+            "flap_window": _safe_int(self._cfg("flap_window", 0), 0),
+            "flap_hits": _safe_int(self._cfg("flap_hits", 3), 3),
+            "daily_summary_enable": bool(self._cfg("daily_summary_enable", False)),
+            "daily_summary_time": str(self._cfg("daily_summary_time", "08:00")),
+            "quiet_hours": str(self._cfg("quiet_hours", "")),
+        }
+        return {
+            "exported_at": now,
+            "exported_at_text": datetime.fromtimestamp(now).strftime(
+                "%Y-%m-%d %H:%M:%S"
+            ),
+            "settings": settings,
+            "targets": targets_snapshot,
+            "stats": self.store.get_stats(),
+            "events": events[-50:],
+            "undelivered": [
+                {
+                    "event": item.get("event"),
+                    "target": item.get("target"),
+                    "ts": item.get("ts"),
+                    "attempts": item.get("attempts", 0),
+                }
+                for item in pending
+                if isinstance(item, dict)
+            ],
+        }
+
+    @filter.command("wd_export", alias=COMMAND_ALIASES["wd_export"])
+    async def cmd_export(self, event: AstrMessageEvent) -> None:
+        """导出脱敏状态/统计/事件备份到数据目录 exports/ 下。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
+            return
+        locale = await self._locale(event)
+        try:
+            payload = self._export_payload()
+            name = (
+                "watchdog-export-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".json"
+            )
+            out_dir = self.store.data_dir / "exports"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path = out_dir / name
+            path.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            size = path.stat().st_size
+            events_n = len(payload.get("events") or [])
+            targets_n = len(payload.get("targets") or {})
+        except Exception as exc:  # noqa: BLE001
+            yield event.plain_result(
+                t(
+                    "cmd_export_fail",
+                    locale,
+                    reason=f"{type(exc).__name__}: {exc}",
+                )
+            )
+            return
+        yield event.plain_result(
+            t(
+                "cmd_export_ok",
+                locale,
+                path=str(path),
+                size=size,
+                targets=targets_n,
+                events=events_n,
+            )
+        )
+
     @filter.command("wd_on", alias=COMMAND_ALIASES["wd_on"])
     async def cmd_on(self, event: AstrMessageEvent) -> None:
         """启用监控。"""
@@ -2349,12 +3105,14 @@ class QQWatchdogPlugin(Star):
         """列出命令。"""
         yield event.plain_result(
             "/wd_status /wd_probe [目标] /wd_list /wd_bind <渠道> /wd_test [渠道] "
-            "/wd_mute <分钟> /wd_ack [目标|all] /wd_report [天数] /wd_diag /wd_resend "
-            "/wd_history [条数] /wd_stats /wd_code <值> /wd_on /wd_off /wd_help\n"
+            "/wd_mute <分钟> /wd_ack [目标|all] /wd_report [天数] /wd_diag "
+            "/wd_check /wd_export /wd_resend /wd_history [条数] /wd_stats "
+            "/wd_code <值> /wd_on /wd_off /wd_help\n"
             "中文命令：/看门狗状态 /看门狗探测 [目标] /看门狗列表 /看门狗绑定 <渠道> "
             "/看门狗测试 [渠道] /看门狗静默 <分钟> /看门狗确认 [目标|all] "
-            "/看门狗报告 [天数] /看门狗诊断 /看门狗补发 /看门狗历史 [条数] "
-            "/看门狗统计 /看门狗指纹 <值> /看门狗开启 /看门狗关闭 /看门狗帮助"
+            "/看门狗报告 [天数] /看门狗诊断 /看门狗检查 /看门狗导出 /看门狗补发 "
+            "/看门狗历史 [条数] /看门狗统计 /看门狗指纹 <值> /看门狗开启 "
+            "/看门狗关闭 /看门狗帮助"
         )
 
     # ------------------------------------------------------------------

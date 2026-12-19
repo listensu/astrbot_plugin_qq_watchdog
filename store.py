@@ -138,6 +138,16 @@ class WatchStore:
         data["stats"] = stats if isinstance(stats, dict) else {}
         self.save(data)
 
+    def get_meta(self) -> dict[str, Any]:
+        """读取插件元数据键值（每日摘要日期、群事件缓存等小状态）。"""
+        meta = self.load().get("meta")
+        return meta if isinstance(meta, dict) else {}
+
+    def set_meta(self, meta: dict[str, Any]) -> None:
+        data = self.load()
+        data["meta"] = meta if isinstance(meta, dict) else {}
+        self.save(data)
+
     def get_states(self) -> dict[str, Any]:
         """读取多目标状态快照表（target -> snapshot）。"""
         states = self.load().get("states")
@@ -157,5 +167,6 @@ class WatchStore:
             "events": [],
             "undelivered": [],
             "stats": {},
+            "meta": {},
             "secret_fingerprint": "",
         }

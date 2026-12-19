@@ -87,9 +87,9 @@
     "description": "　└ Webhook 类型",
     "type": "string",
     "default": "generic",
-    "options": ["generic", "wecom", "dingtalk", "feishu", "bark", "pushplus", "serverchan"],
-    "labels": ["通用 JSON", "企业微信机器人", "钉钉机器人", "飞书机器人", "Bark", "PushPlus", "Server酱"],
-    "hint": "generic=发送 title/text JSON 并可带 Bearer 头；wecom/dingtalk/feishu 按群机器人格式发送（填签名密钥自动加签）；bark/pushplus/serverchan 为个人推送预设（bark 的 secret 填设备 key，pushplus 的 secret 填 token，serverchan 直接把 SendKey 写进 URL）。",
+    "options": ["generic", "wecom", "dingtalk", "feishu", "bark", "pushplus", "serverchan", "discord", "slack", "telegram", "gotify", "ntfy"],
+    "labels": ["通用 JSON", "企业微信机器人", "钉钉机器人", "飞书机器人", "Bark", "PushPlus", "Server酱", "Discord", "Slack", "Telegram", "Gotify", "ntfy"],
+    "hint": "generic=发送 title/text JSON 并可带 Bearer 头；wecom/dingtalk/feishu 按群机器人格式发送（填签名密钥自动加签）；bark/pushplus/serverchan 为个人推送预设；discord/slack 直接发 content/text；telegram 的 secret 填 chat_id（URL 为 bot<token>/sendMessage）；gotify 的 secret 作 X-Gotify-Key；ntfy 直接 POST 纯文本到 topic URL。",
     "condition": { "webhook_enable": true }
   },
   "platform_enable": {
@@ -167,11 +167,49 @@
     "hint": "发升级通知时使用的渠道；留空=全部已启用渠道。",
     "collapsed": true
   },
+  "escalate_stages": {
+    "description": "多级升级链（可选）",
+    "type": "list",
+    "default": [],
+    "hint": "每项一条规则，格式 `延迟秒数:渠道1,渠道2`（如 300:webhook、900:email,webhook,platform）；非空时覆盖上面单级的 escalate_after/escalate_channels，按延迟逐级升级。",
+    "collapsed": true
+  },
   "aggregate_alerts": {
     "description": "多目标同时掉线合并为一条汇总告警",
     "type": "bool",
     "default": true,
     "hint": "同一轮探活内 2 个及以上目标同时离线/恢复时合并成一条汇总，避免告警风暴。",
+    "collapsed": true
+  },
+  "flap_window": {
+    "description": "抖动抑制窗口（秒）",
+    "type": "int",
+    "default": 0,
+    "min": 0,
+    "hint": "0=关闭。窗口内同一目标反复掉线达到 flap_hits 次时只发一条“抖动”告警并抑制恢复通知，稳定在线满一个窗口后再发恢复。",
+    "collapsed": true
+  },
+  "flap_hits": {
+    "description": "抖动判定次数",
+    "type": "int",
+    "default": 3,
+    "min": 2,
+    "hint": "抖动窗口内掉线达到该次数判定为不稳定（需同时开启 flap_window）。",
+    "collapsed": true
+  },
+  "daily_summary_enable": {
+    "description": "每日定时摘要推送",
+    "type": "bool",
+    "default": false,
+    "hint": "每天到点后把昨日（与近 7 天）可用率、掉线次数、离线时长经现有渠道发一次。",
+    "collapsed": true
+  },
+  "daily_summary_time": {
+    "description": "每日摘要发送时间（HH:MM）",
+    "type": "string",
+    "default": "08:00",
+    "placeholder": "08:00",
+    "hint": "本地时间；当天到点后的首轮探活周期发送一次。",
     "collapsed": true
   },
   "watch_target": {
@@ -185,6 +223,12 @@
     "type": "list",
     "default": [],
     "hint": "填写多个实例 ID 或适配器类型名（每项一条），各目标独立状态机、独立告警与统计；留空则只监控上面的 watch_target。"
+  },
+  "service_targets": {
+    "description": "通用服务探活目标（可选）",
+    "type": "list",
+    "default": [],
+    "hint": "每项一条：`名称=http://host/path`（GET 2xx/3xx 在线）或 `名称=tcp://host:port`（可连接在线）；与平台目标共用状态机、告警和统计。"
   },
   "enabled": {
     "description": "启用后台监控",
@@ -286,6 +330,13 @@
     "hint": "watch_groups 中的群超过该秒数没有新消息则探活判失败；0=关闭该检测。",
     "collapsed": true
   },
+  "check_group_events": {
+    "description": "群事件检测（被移出群 / 被禁言）",
+    "type": "bool",
+    "default": false,
+    "hint": "基于 http_status_url 同基础地址查 get_group_list / get_group_member_info：机器人被移出关注群或在该群被禁言时发专项告警（首次巡检只建基线）。",
+    "collapsed": true
+  },
   "quiet_hours": {
     "description": "静默时段",
     "type": "string",
@@ -329,6 +380,34 @@
     "type": "text",
     "default": "【QQ 端恢复通知】\n事件：{event}\n被监控端：{target}\n时间：{time}\n建议操作：{action}",
     "hint": "占位符同上。",
+    "collapsed": true
+  },
+  "repeat_template": {
+    "description": "持续离线提醒模板（留空=内置）",
+    "type": "text",
+    "default": "",
+    "hint": "可用占位符：{event} {target} {time} {duration} {reason} {failures} {action}",
+    "collapsed": true
+  },
+  "escalate_template": {
+    "description": "升级通知模板（留空=内置）",
+    "type": "text",
+    "default": "",
+    "hint": "可用占位符：{event} {target} {time} {duration} {reason} {failures} {action} {level}",
+    "collapsed": true
+  },
+  "flap_template": {
+    "description": "抖动告警模板（留空=内置）",
+    "type": "text",
+    "default": "",
+    "hint": "可用占位符：{event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action}",
+    "collapsed": true
+  },
+  "aggregate_template": {
+    "description": "多目标汇总模板（留空=内置）",
+    "type": "text",
+    "default": "",
+    "hint": "可用占位符：{time} {lines} {n} {event}",
     "collapsed": true
   },
   "admins_only": {
