@@ -39,7 +39,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
 | `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选 |
-| `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人 |
+| `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人；授权码获取见下文 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` / `webhook_type` | 关 / 空 | Webhook 开关、地址、签名密钥与预设类型 |
 | `platform_enable` / `platform_channel` / `platform_umo` | 关 / `webchat` / 空 | 平台会话告警（推荐首选）；也可用 `/wd_bind <渠道>` 绑定当前会话 |
 | `repeat_alert_interval` / `flap_window` / `flap_hits` | 1800 / 300 / 3 | 持续离线每 30 分钟提醒一次；5 分钟窗口内掉线 3 次判抖动只发一条 |
@@ -48,6 +48,30 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 | `admins_only` | `true` | 指令仅管理员可用，建议保持开启 |
 
 **平台会话与 QQ 官方机器人（推荐首选）**：告警优先走官方机器人推送——被监控的 NapCat/适配器掉线后，官方机器人的连接独立于它，告警仍能送达。AstrBot v4.30.5 的 `qq_official` / `qq_official_webhook` 已支持主动推送——私聊可直接发送；群聊需机器人先在该群收到过消息（缓存 `scene="group"` / `msg_id`）且受官方主动消息权限/配额限制。`context.send_message()` 返回值无法完全感知适配器跳过，请用 `/wd_test platform` 实测并搭配邮件或 Webhook 兜底。`/wd_check` 会校验绑定、UMO 格式、实例与群会话缓存。
+
+### 📮 如何获取 QQ 邮箱 SMTP 授权码
+
+邮件兜底推荐 QQ 邮箱。密码栏要填的是**授权码**（16 位），不是 QQ 登录密码，获取步骤：
+
+1. 浏览器登录 [QQ 邮箱](https://mail.qq.com) 网页版。
+2. 顶部 **设置 → 账号**，找到「POP3/IMAP/SMTP/Exchange/CardDAV/CalDAV 服务」。
+3. 开启 **IMAP/SMTP 服务**（按提示发一条短信验证密保手机）。
+4. 验证成功后点 **生成授权码**（或「生成新授权码」），复制弹出的 16 位字符；**只显示这一次**，请先存好。旧授权码会在重新生成后失效。
+5. 回到 AstrBot → 插件管理 → QQ 看门狗 → 插件配置，按下面填好并保存：
+
+| 配置项 | QQ 邮箱示例 |
+| --- | --- |
+| `email_enable` | 开 |
+| `email_smtp_host` | `smtp.qq.com` |
+| `email_smtp_port` / `email_use_ssl` | `465` / 开（SSL）；若用 587 则关 SSL 走 STARTTLS |
+| `email_username` | 你的完整邮箱，如 `123456789@qq.com` |
+| `email_password` | 上一步复制的 **16 位授权码**（不是 QQ 密码） |
+| `email_sender` | 可留空（默认同账号） |
+| `email_recipients` | 收件人邮箱，多个用逗号分隔 |
+
+6. 发一条测试：`/wd_test email`。收到即配置成功；收不到先看「常见问题」里的 `SMTPSenderRefused`，再核对端口/SSL 与授权码是否过期。
+
+> 其他邮箱（163、Gmail 等）同理：在邮箱设置里开启 SMTP，获取**授权码/应用专用密码**后填入即可。授权码会由框架写入本地配置文件，请勿截图外传或提交到公开仓库。
 
 ## 📝 指令
 
@@ -107,22 +131,9 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ## 📜 更新日志
 
-当前版本：`1.3.1`（2026-12-19，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
+当前版本：`1.3.2`（2026-12-19，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
 
-- **性能优化**：状态文件改紧凑 JSON 并加内存缓存、按周期刷盘（`state.json` 体积约省 31%，巡检期磁盘 I/O 大幅下降）；统计自动清理失效目标桶与过期天数据。
-- **依赖精简**：移除未使用的 `aiohttp`，仅保留 `httpx` / `aiosmtplib`，安装更轻。
-- **结构优化**：`main.py` 拆分为 `utils.py` + 配置/巡检/告警/看板四个 Mixin（行为不变，单文件 -65%），并新增命令绑定回归测试防止拆分导致命令静默失效。
-- **文档**：新增问题反馈渠道（Issues / QQ 群）。
-
-### 历史版本（1.3.0）
-
-- **告警链路（推荐用法）**：默认「官方机器人平台会话优先 → 邮件 → Webhook 兜底」。监控 aiocqhttp 掉线时，告警从官方机器人（`qq_official`）独立连接发出，不再依赖已断开的被监控端；渠道默认顺序改为 `platform → email → webhook`。
-- **开箱最优默认值**：持续离线提醒 1800 秒（每 30 分钟一次，附已离线时长）、抖动抑制窗口 300 秒（5 分钟内 3 次抖动只报一条）、夜间静默 `23:00-07:00`（紧急升级告警不受限）、升级渠道与启用渠道对齐。
-- **状态看板重做**：深色蓝色主题卡片布局，修复桥接脚本加载时序导致的按钮无响应，支持立即探测/确认/静默/测试告警/立即探活一轮；新增同风格「设置」页，可在看板内修改全部配置项并即时生效，选项型列表自动忽略历史脏值。
-- **完善监控与告警**：多目标与通用服务（HTTP/TCP）探活、每日摘要、抖动抑制、多级升级链、多目标聚合、ACK、持续离线提醒、未送达自动退避补发、群事件检测、账号登录态/群活跃度检查、告警按钮与自定义模板。
-- **渠道增强**：渠道熔断与重试、Webhook 12 种预设、模板占位符校验与 `/wd_check` 配置自检（含 QQ 官方群会话缓存检查）、`/wd_export` 脱敏导出、Prometheus `/metrics`。
-- **指令与配置**：新增中文 `/看门狗*` 命令别名、`/wd_history` `/wd_stats` `/wd_report` `/wd_list` `/wd_diag`；配置中英文 i18n、扁平字段条件显示、渠道多选内联复选框。
-- **工程化**：ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流；打包强制 LF 行尾与固定 zip 时间戳，本地与 CI 产物字节一致。
+> 本表**只保留当前版本**；完整历史见 [CHANGELOG.md](CHANGELOG.md)。纯文档更新不记入本表。
 
 ## 📮 问题反馈
 
