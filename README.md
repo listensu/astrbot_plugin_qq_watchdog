@@ -30,7 +30,7 @@
 | 检查配置是否填对 | `/wd_check` 一站式自检：平台目标能否解析、服务目标格式、渠道必填项、模板占位符、升级链/静默/摘要时间格式、QQ 官方平台会话群缓存（`scene="group"` / `msg_id`） |
 | 备份与迁移 | `/wd_export` 把状态、统计、事件（最近 50 条）与非敏感设置导出为脱敏 JSON 到 `exports/` |
 | 接监控大盘 | `GET /astrbot_plugin_qq_watchdog/metrics` 输出 Prometheus 文本指标（状态、失败连击、今日掉线/离线秒数、7 天可用率、未送达、熔断） |
-| 看板不只是看 | WebUI 状态看板新增操作按钮：立即探测、确认、静默 1h、立即探活一轮、发送测试告警（`POST dashboard`） |
+| 看板不只是看 | WebUI 状态看板采用深色卡片布局（概览横幅 + 统计卡 + 目标卡 + 事件列表），带操作按钮：立即探测、确认、静默 1h、立即探活一轮、发送测试告警（`POST dashboard`），并已修复桥接脚本加载时序保证按钮可用 |
 | 恢复了也告诉我一声 | 连续 2 次成功判恢复，走同一分发器发恢复通知 |
 | 排查「到底是不是真挂了」 | `/wd_probe` 立即跑一次真实探活，输出判定方式、耗时、失败原因、状态机状态与渠道健康 |
 | 想回看掉了多少次、每次多久 | `/wd_history [条数]` 看最近掉线/恢复事件；`/wd_stats` 看今日与近 7 天掉线次数、累计/最长离线、平均恢复耗时；`/wd_status` 显示今日掉线与未送达条数 |
@@ -88,7 +88,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 ├── requirements.txt
 ├── logo.png
 ├── .astrbot-plugin/i18n/     # zh-CN.json / en-US.json（WebUI 配置文案翻译）
-├── views/status/index.html   # WebUI 插件视图「状态看板」
+├── views/status/index.html   # WebUI 插件视图「状态看板」（深色卡片布局 + bridge 延迟等待 + 操作按钮）
 ├── notifiers/
 │   ├── base.py                #   抽象接口 async send(title, text) -> bool
 │   ├── platform.py            #   context.send_message（UMO 会话）
@@ -316,6 +316,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 状态看板重做并修复交互：改为深色卡片式布局（概览横幅/统计卡/目标卡/事件表），并修复视图桥接 SDK 注入在页面脚本之后导致 `window.AstrBotPluginView` 为 `undefined` 的问题——页面等待 bridge 就绪后拉取 `/dashboard`，自动刷新与全部操作按钮（立即探测/确认告警/静默 1h/发送测试告警/立即探活一轮，`POST /dashboard`）可用（归入本版预存，版号不变）。
 - `/wd_check` 增加 QQ 官方平台会话检查：`platform_enable` + `platform_channel=qq_official` 时校验会话绑定、UMO 格式、平台实例是否存在，以及群会话 `scene="group"` / `msg_id` 缓存（私聊与已缓存群会话不误报；归入本版预存，版号不变）。
 - 文档更正：复核 AstrBot v4.30.5 源码，`qq_official` / `qq_official_webhook` 已支持主动推送（私聊可直接发；群聊需先收到过群消息并受官方主动消息权限/配额限制），修正 README、配置提示与通知器注释中的旧结论（归入本版预存，版号不变）。
 - 第四轮扩展：每日定时摘要（`daily_summary_enable` / `daily_summary_time`）；抖动抑制（`flap_window` / `flap_hits`）；多级升级链（`escalate_stages`）；通用服务探活（`service_targets`，HTTP/TCP）；群事件检测（`check_group_events`：被移出群/被禁言）；更多推送预设（Discord/Slack/Telegram/Gotify/ntfy）；告警模板按事件定制（`repeat_template` / `escalate_template` / `flap_template` / `aggregate_template`）与占位符校验；`/wd_check` 配置自检；`/wd_export` 脱敏备份；Prometheus `/metrics` 指标端点；WebUI 状态看板操作按钮（`POST dashboard`）；CI 增加 mypy 与覆盖率门槛（归入本版预存，版号不变）。
