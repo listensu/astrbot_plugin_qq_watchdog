@@ -17,7 +17,7 @@
 - **告警体验**：冷却与静默时段、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
 - **运维工具**：`/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
-- **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题，可查看目标、事件并执行探测/确认/静默等操作）。
+- **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效。
 
 > 第一次用：装好后确认 `watch_target`（默认 `aiocqhttp` 即可，多实例建议用 `/wd_probe` 核对实例 ID），在 WebUI 打开一个告警渠道填好参数，用 `/wd_test email` 等验证送达，再 `/wd_status` 看状态即可。其余阈值都有默认值。
 
@@ -29,7 +29,7 @@
 
 ## 🛠️ 快速配置
 
-WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完整项与说明见配置表单，所有项均有默认值）：
+WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完整项与说明见配置表单，所有项均有默认值）。也可在状态看板顶部切到「设置」页修改，保存后立即生效，无需重载插件。
 
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
@@ -89,13 +89,13 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 - **在线却一直报掉线？** `watch_target` 可能填了类型名但实际应填实例 ID；用 `/wd_probe` 查看解析结果后改成正确实例 ID。
 - **邮件报 `SMTPSenderRefused: 502`？** 检查发件人/账号是否为完整邮箱地址、授权码是否正确（不是登录密码），以及 SSL/端口是否匹配（465 开 SSL，587 走 STARTTLS）。
 - **告警没收到？** 检查是否处于冷却期、静默时段或被 `/wd_mute`，以及渠道配置是否完整（`/wd_check` 和 `/wd_test` 可定位）；未送达告警会在恢复时或 `/wd_resend` 补发。
-- **修改配置后不生效？** 保存后重载插件；WebUI 配置文案已支持中英文切换。
+- **修改配置后不生效？** 在 WebUI 配置表单保存后重载插件；若用状态看板「设置」页保存，插件会自动重建渠道、目标与探活器，立即生效。WebUI 配置文案已支持中英文切换。
 
 ## 🧪 开发与自测
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 139 passed
+python -m pytest tests/ -q          # 142 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
@@ -106,11 +106,11 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 当前版本：`1.2.0`（以下为预存改动，版号暂不变，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases)）
 
-- 状态看板重做：深色蓝色主题卡片布局，修复桥接脚本加载时序导致的按钮无响应，支持立即探测/确认/静默/测试告警/立即探活一轮。
+- 状态看板重做：深色蓝色主题卡片布局，修复桥接脚本加载时序导致的按钮无响应，支持立即探测/确认/静默/测试告警/立即探活一轮；新增同风格「设置」页，可在看板内修改全部配置项并即时生效。
 - 完善监控与告警：多目标与通用服务（HTTP/TCP）探活、每日摘要、抖动抑制、多级升级链、多目标聚合、ACK、持续离线提醒、未送达自动退避补发、群事件检测、账号登录态/群活跃度检查、告警按钮与自定义模板。
 - 渠道增强：渠道熔断与重试、Webhook 12 种预设、模板占位符校验与 `/wd_check` 配置自检、`/wd_export` 脱敏导出、Prometheus `/metrics`。
 - 指令与配置：新增中文 `/看门狗*` 命令别名、`/wd_history` `/wd_stats` `/wd_report` `/wd_list` `/wd_diag`；配置中英文 i18n、扁平字段条件显示。
-- 工程化：139 条单测、ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流。
+- 工程化：142 条单测、ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流。
 
 ## 📄 许可证
 

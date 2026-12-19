@@ -19,6 +19,7 @@ import json
 import re
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from astrbot.api import AstrBotConfig
@@ -2494,6 +2495,228 @@ class QQWatchdogPlugin(Star):
             )
         return json_response(self._dashboard_payload())
 
+    async def _web_settings(self):
+        """插件视图设置接口：GET 返回 schema 与当前值；POST 保存设置。"""
+        from astrbot.api.web import json_response, request
+
+        if str(getattr(request, "method", "GET")).upper() == "POST":
+            payload = await request.json(default={})
+            if not isinstance(payload, dict):
+                payload = {}
+            settings = payload.get("settings")
+            if not isinstance(settings, dict):
+                return json_response({"ok": False, "error": "设置数据格式错误"})
+            return json_response(
+                await self._save_settings(
+                    settings, username=getattr(request, "username", None)
+                )
+            )
+        return json_response(self._settings_payload())
+
+    def _conf_schema(self) -> dict[str, Any]:
+        """读取插件配置表单 schema（_conf_schema.json）。"""
+        try:
+            data = json.loads(
+                Path(__file__)
+                .with_name("_conf_schema.json")
+                .read_text(encoding="utf-8-sig")
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("读取配置 schema 失败: %s", exc)
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _settings_i18n(self) -> dict[str, Any]:
+        """读取插件中文配置文案（用于设置页展示）。"""
+        path = Path(__file__).parent / ".astrbot-plugin" / "i18n" / "zh-CN.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except Exception:  # noqa: BLE001 - 文案缺失时回退 schema 原文
+            return {}
+        cfg = data.get("config") if isinstance(data, dict) else None
+        return cfg if isinstance(cfg, dict) else {}
+
+    def _settings_payload(self) -> dict[str, Any]:
+        """构造设置页数据：字段定义（含中文文案/条件/选项）+ 当前值。
+
+        敏感字段（邮箱授权码、Webhook 密钥等）不回传明文，只返回是否已设置；
+        前端留空时不提交，后端保存时也会跳过空值。
+        """
+        schema = self._conf_schema()
+        i18n = self._settings_i18n()
+        items: dict[str, dict[str, Any]] = {}
+        values: dict[str, Any] = {}
+        secret_set: dict[str, bool] = {}
+        for key, meta in schema.items():
+            if not isinstance(meta, dict) or "type" not in meta:
+                continue
+            text = i18n.get(key) if isinstance(i18n.get(key), dict) else {}
+            desc = text.get("description")
+            hint = text.get("hint")
+            labels = (
+                text.get("labels") if isinstance(text.get("labels"), list) else None
+            )
+            if labels is None and isinstance(meta.get("labels"), list):
+                labels = meta.get("labels")
+            item: dict[str, Any] = {
+                "type": str(meta.get("type") or "string"),
+                "description": str(desc or meta.get("description") or key),
+                "hint": str(hint if hint is not None else meta.get("hint") or ""),
+                "secret": bool(meta.get("secret")),
+            }
+            for opt in ("default", "options", "condition", "placeholder"):
+                if meta.get(opt) is not None:
+                    item[opt] = meta.get(opt)
+            for num in ("min", "max", "step"):
+                if meta.get(num) is not None:
+                    item[num] = meta.get(num)
+            if labels:
+                item["labels"] = [str(x) for x in labels]
+            items[key] = item
+            if item["secret"]:
+                raw_value = str(self._cfg(key, "") or "")
+                values[key] = ""
+                secret_set[key] = bool(raw_value)
+            else:
+                values[key] = self._cfg(key, meta.get("default"))
+        return {"schema": items, "config": values, "secret_set": secret_set}
+
+    async def _save_settings(
+        self, settings: dict[str, Any], username: str | None = None
+    ) -> dict[str, Any]:
+        """校验并保存设置页提交的配置，随后重建运行期对象使其立即生效。"""
+        schema = self._conf_schema()
+        if not isinstance(settings, dict):
+            return {"ok": False, "error": "设置数据格式错误"}
+        updated: dict[str, Any] = {}
+        for key, raw in settings.items():
+            meta = schema.get(key)
+            if not isinstance(meta, dict) or "type" not in meta:
+                continue
+            typ = str(meta.get("type") or "string")
+            # 敏感字段留空表示保持原值不变。
+            if bool(meta.get("secret")) and (
+                raw is None or (isinstance(raw, str) and raw == "")
+            ):
+                continue
+            if typ == "bool":
+                if isinstance(raw, bool):
+                    val: Any = raw
+                else:
+                    val = str(raw).strip().lower() in {"1", "true", "yes", "on"}
+            elif typ in ("int", "float"):
+                try:
+                    val = int(float(raw)) if typ == "int" else float(raw)
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": f"配置项 {key} 需要数字"}
+                if meta.get("min") is not None:
+                    val = max(meta["min"], val)
+                if meta.get("max") is not None:
+                    val = min(meta["max"], val)
+            elif typ == "list":
+                items_raw: Any = raw
+                if items_raw is None:
+                    items_raw = []
+                if isinstance(items_raw, str):
+                    items_raw = re.split(r"[,，;；\n]+", items_raw)
+                if not isinstance(items_raw, (list, tuple)):
+                    return {"ok": False, "error": f"配置项 {key} 需要列表"}
+                cleaned: list[str] = []
+                for entry in items_raw:
+                    text_val = str(entry).strip()
+                    if text_val and text_val not in cleaned:
+                        cleaned.append(text_val)
+                options = meta.get("options")
+                if isinstance(options, list) and options:
+                    options_s = [str(o) for o in options]
+                    bad = [x for x in cleaned if x not in options_s]
+                    if bad:
+                        return {
+                            "ok": False,
+                            "error": f"配置项 {key} 包含不支持的选项: {', '.join(bad)}",
+                        }
+                    # 选项型列表按 schema 顺序归一（如渠道优先级固定 邮件→Webhook→平台会话）。
+                    cleaned = [o for o in options_s if o in cleaned]
+                val = cleaned
+            else:
+                val = "" if raw is None else str(raw)
+                options = meta.get("options")
+                if isinstance(options, list) and options:
+                    options_s = [str(o) for o in options]
+                    if val not in options_s:
+                        return {
+                            "ok": False,
+                            "error": f"配置项 {key} 的值无效: {val}",
+                        }
+            updated[key] = val
+        if not updated:
+            return {"ok": False, "error": "没有可保存的设置项"}
+        try:
+            for key, val in updated.items():
+                self.config[key] = val
+            save = getattr(self.config, "save_config", None)
+            if callable(save):
+                save()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("保存设置失败: %s", exc)
+            return {"ok": False, "error": f"保存配置失败: {exc}"}
+        self._apply_runtime_config()
+        try:
+            await self._load_secret_fingerprint()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("刷新授权码指纹失败: %s", exc)
+        if username:
+            self.logger.info(
+                "状态看板保存设置（user=%s, keys=%s）",
+                username,
+                ", ".join(sorted(updated)),
+            )
+        return {
+            "ok": True,
+            "settings": self._settings_payload(),
+            "dashboard": self._dashboard_payload(),
+        }
+
+    def _apply_runtime_config(self) -> None:
+        """按最新配置重建渠道熔断器、监控目标、状态机与探活器，使设置立即生效。"""
+        try:
+            for tgt in list(self._targets):
+                sm_obj = (
+                    self.sm if tgt == self._primary_target else self._extra_sms.get(tgt)
+                )
+                if sm_obj is not None:
+                    self._persist_target_state(tgt, sm_obj)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("保存设置前持久化状态失败: %s", exc)
+        self._breaker = ChannelBreaker(
+            threshold=_safe_int(self._cfg("channel_breaker_threshold", 3), 3),
+            cooldown=_safe_int(self._cfg("channel_breaker_cooldown", 300), 300),
+        )
+        self._platform_targets = self._configured_targets()
+        self._service_specs, self._service_config_errors = parse_service_targets(
+            self._cfg("service_targets", [])
+        )
+        self._service_spec_by_label = {sp.label: sp for sp in self._service_specs}
+        self._targets = list(self._platform_targets)
+        for spec in self._service_specs:
+            if spec.label in self._targets:
+                self._service_config_errors.append(
+                    f"服务目标名称与平台目标重复：{spec.label}"
+                )
+                self._service_spec_by_label.pop(spec.label, None)
+                continue
+            self._targets.append(spec.label)
+        self._primary_target = self._platform_targets[0]
+        self.sm = self._new_state_machine()
+        self.sm.load(self._load_target_state(self._primary_target))
+        self._extra_sms = {}
+        for extra_target in self._targets[1:]:
+            extra_sm = self._new_state_machine()
+            extra_sm.load(self._load_target_state(extra_target))
+            self._extra_sms[extra_target] = extra_sm
+        self._last_resolved_platform = {}
+        self._init_probe()
+
     async def _web_metrics(self):
         """Prometheus 文本指标端点（text/plain）。"""
         from starlette.responses import Response
@@ -2514,6 +2737,12 @@ class QQWatchdogPlugin(Star):
                 self._web_dashboard,
                 ["GET", "POST"],
                 "QQ Watchdog dashboard data (GET) and actions (POST) for plugin view",
+            )
+            register(
+                f"/{PLUGIN_NAME}/settings",
+                self._web_settings,
+                ["GET", "POST"],
+                "QQ Watchdog plugin view settings (GET) and save (POST)",
             )
             register(
                 f"/{PLUGIN_NAME}/metrics",

@@ -836,3 +836,98 @@ def test_config_check_qq_group_instance_missing(tmp_path, monkeypatch) -> None:
     )
     text = "\n".join(collect(p, "cmd_check"))
     assert "未找到 UMO 平台 'qqbot'" in text
+
+
+# ----------------------------------------------------------------------
+# 十一、视图设置接口（状态看板「设置」页）
+# ----------------------------------------------------------------------
+
+
+def test_settings_payload_and_route(tmp_path, monkeypatch) -> None:
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "email_password": "app-secret",
+            "watch_target": "mybot",
+            "channel_order": ["email", "webhook", "platform"],
+        },
+    )
+    payload = p._settings_payload()
+    items = payload["schema"]
+    assert items["channel_order"]["type"] == "list"
+    assert items["channel_order"]["options"] == ["email", "webhook", "platform"]
+    assert items["channel_order"]["labels"] == ["邮件", "Webhook", "平台会话"]
+    assert items["email_password"]["secret"] is True
+    assert payload["config"]["email_password"] == ""
+    assert payload["secret_set"]["email_password"] is True
+    assert payload["config"]["watch_target"] == "mybot"
+
+    p._register_web_api()
+    routes = {r[0]: r for r in p.context.registered_web_apis}
+    route, handler, methods, _desc = routes["/astrbot_plugin_qq_watchdog/settings"]
+    assert route == "/astrbot_plugin_qq_watchdog/settings"
+    assert handler == p._web_settings
+    assert set(methods) == {"GET", "POST"}
+
+
+def test_save_settings_applies_and_rebuilds(tmp_path, monkeypatch) -> None:
+    p = make_plugin(
+        tmp_path,
+        monkeypatch,
+        {
+            "watch_target": "old",
+            "channel_order": ["email", "webhook", "platform"],
+            "email_password": "old-secret",
+            "probe_interval": 30,
+        },
+    )
+    res = asyncio.run(
+        p._save_settings(
+            {
+                "watch_target": "newbot",
+                "watch_targets": ["a", "b"],
+                "service_targets": ["svc1=tcp://127.0.0.1:1"],
+                "probe_interval": "45",
+                "enabled": True,
+                "channel_order": ["platform", "email"],
+                "email_password": "",
+                "unknown_key": "ignored",
+                "quiet_hours": 123,
+            }
+        )
+    )
+    assert res["ok"] is True
+    assert p.config["watch_target"] == "newbot"
+    assert p.config["watch_targets"] == ["a", "b"]
+    assert p.config["probe_interval"] == 45
+    # 选项型列表按 schema 顺序归一；空授权码保持原值；未知字段忽略；字符串数字强转
+    assert p.config["channel_order"] == ["email", "platform"]
+    assert p.config["email_password"] == "old-secret"
+    assert "unknown_key" not in p.config
+    assert p.config["quiet_hours"] == "123"
+    assert p.config["_saved"] is True
+    # 运行期对象已重建：目标列表、主目标、服务目标与探活器
+    assert p._targets == ["a", "b", "svc1"]
+    assert p._primary_target == "a"
+    assert p.probe is not None
+    assert [item["target"] for item in res["dashboard"]["targets"]] == [
+        "a",
+        "b",
+        "svc1",
+    ]
+    assert res["settings"]["config"]["email_password"] == ""
+    assert res["settings"]["secret_set"]["email_password"] is True
+
+
+def test_save_settings_rejects_invalid_values(tmp_path, monkeypatch) -> None:
+    p = make_plugin(tmp_path, monkeypatch)
+    bad_int = asyncio.run(p._save_settings({"probe_interval": "abc"}))
+    assert bad_int["ok"] is False
+    assert "probe_interval" in bad_int["error"]
+    bad_option = asyncio.run(p._save_settings({"dispatch_mode": "bogus"}))
+    assert bad_option["ok"] is False
+    bad_list = asyncio.run(p._save_settings({"channel_order": ["qq_official"]}))
+    assert bad_list["ok"] is False
+    assert "qq_official" in bad_list["error"]
+    assert p.config.get("_saved") is None

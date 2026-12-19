@@ -28,6 +28,7 @@
     --radius: 20px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { background: var(--bg); }
   body {
     margin: 0;
@@ -322,6 +323,161 @@
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
   }
+  /* ---------- top tabs ---------- */
+  .top-tabs {
+    display: inline-flex; align-items: center; gap: 4px; padding: 4px;
+    border-radius: 14px; border: 1px solid var(--border);
+    background: rgba(9, 14, 26, 0.45);
+  }
+  .tab-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 0; background: transparent; color: var(--muted);
+    min-height: 34px; padding: 0 15px; border-radius: 10px;
+    font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    white-space: nowrap;
+  }
+  .tab-btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
+  .tab-btn:hover { color: var(--text); background: rgba(148, 163, 184, 0.1); }
+  .tab-btn:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.75); outline-offset: 2px; }
+  .tab-btn.is-active {
+    color: #fff;
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.3);
+  }
+
+  /* ---------- settings view ---------- */
+  .settings-hero { padding: 22px 26px; margin-bottom: 4px; }
+  .settings-hero .hero-desc { margin-bottom: 14px; }
+  .settings-section {
+    margin-top: 16px; border-radius: 18px; border: 1px solid var(--border);
+    background: linear-gradient(165deg, rgba(27, 36, 56, 0.88), rgba(20, 28, 45, 0.86));
+    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.18); overflow: hidden;
+  }
+  .settings-section > summary {
+    list-style: none; cursor: pointer; user-select: none;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 15px 18px;
+  }
+  .settings-section > summary::-webkit-details-marker { display: none; }
+  .settings-section > summary:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.75); outline-offset: -2px; }
+  .settings-section-title { display: flex; align-items: center; gap: 9px; font-size: 15.5px; font-weight: 750; }
+  .settings-section-desc { margin-top: 3px; font-size: 12px; font-weight: 450; color: var(--muted-2); line-height: 1.5; }
+  .settings-section-chevron { width: 18px; height: 18px; flex: 0 0 auto; color: var(--muted); transition: transform 0.18s ease; }
+  .settings-section[open] .settings-section-chevron { transform: rotate(180deg); }
+  .settings-section-body { padding: 0 18px 6px; border-top: 1px solid rgba(148, 163, 184, 0.1); }
+  .setting-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 44%);
+    gap: 14px 22px; align-items: start; padding: 13px 2px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  }
+  .setting-row:last-child { border-bottom: 0; }
+  .setting-row.is-hidden { display: none; }
+  .setting-info { min-width: 0; }
+  .setting-label { font-size: 13px; font-weight: 650; color: var(--text); line-height: 1.45; word-break: break-word; }
+  .setting-hint { margin-top: 4px; font-size: 11.5px; line-height: 1.55; color: var(--muted-2); word-break: break-word; }
+  .setting-control { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .inp {
+    width: 100%; min-height: 38px; padding: 8px 12px; border-radius: 11px;
+    border: 1px solid var(--border-strong); background: rgba(9, 14, 26, 0.4);
+    color: var(--text); font: inherit; font-size: 13px; line-height: 1.45;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  }
+  .inp::placeholder { color: var(--muted-2); }
+  .inp:hover { border-color: rgba(148, 163, 184, 0.36); }
+  .inp:focus {
+    outline: none; border-color: rgba(96, 165, 250, 0.65);
+    background: rgba(9, 14, 26, 0.55); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+  }
+  input.inp[type="number"] { max-width: 180px; font-variant-numeric: tabular-nums; }
+  textarea.inp { min-height: 96px; resize: vertical; line-height: 1.55; }
+  .select-wrap { position: relative; }
+  .select-wrap::after {
+    content: "▾"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); pointer-events: none; font-size: 12px;
+  }
+  select.inp { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer; }
+  select.inp option { background: #16223a; color: var(--text); }
+  .secret-wrap { position: relative; }
+  .secret-wrap .inp { padding-right: 42px; }
+  .secret-toggle {
+    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--muted); cursor: pointer; display: grid; place-items: center;
+  }
+  .secret-toggle:hover { background: rgba(148, 163, 184, 0.12); color: var(--text); }
+  .secret-toggle svg { width: 16px; height: 16px; }
+  .switch { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; padding: 3px 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch-track {
+    position: relative; width: 44px; height: 24px; border-radius: 999px; flex: 0 0 auto;
+    background: rgba(148, 163, 184, 0.24); border: 1px solid rgba(148, 163, 184, 0.24);
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .switch-thumb {
+    position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: #f8fafc; box-shadow: 0 2px 6px rgba(2, 6, 23, 0.35); transition: transform 0.18s ease;
+  }
+  .switch input:checked + .switch-track { background: linear-gradient(135deg, #3b82f6, #2563eb); border-color: transparent; }
+  .switch input:checked + .switch-track .switch-thumb { transform: translateX(20px); }
+  .switch input:focus-visible + .switch-track { box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22); }
+  .switch-state { font-size: 12px; color: var(--muted); }
+  .check-group { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 5px 0; }
+  .check-item { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #dbe5f4; cursor: pointer; user-select: none; }
+  .check-item input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+  .tags-box {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 7px 8px; border-radius: 12px; border: 1px solid var(--border-strong);
+    background: rgba(9, 14, 26, 0.4); transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .tags-box:focus-within { border-color: rgba(96, 165, 250, 0.65); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16); }
+  .tag-chip {
+    display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+    padding: 3px 5px 3px 9px; border-radius: 999px; font-size: 12px;
+    color: #bfdbfe; background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(96, 165, 250, 0.26);
+  }
+  .tag-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+  .tag-remove {
+    width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: #93c5fd; cursor: pointer;
+    display: grid; place-items: center; font-size: 14px; line-height: 1;
+  }
+  .tag-remove:hover { background: rgba(96, 165, 250, 0.22); color: #fff; }
+  .tags-input {
+    flex: 1 1 130px; min-width: 100px; border: 0; background: transparent;
+    color: var(--text); font: inherit; font-size: 12.5px; padding: 4px 3px; outline: none;
+  }
+  .tags-input::placeholder { color: var(--muted-2); }
+  .tags-add {
+    border: 1px dashed rgba(96, 165, 250, 0.4); background: rgba(59, 130, 246, 0.08);
+    color: #93c5fd; border-radius: 9px; padding: 4px 10px; font-size: 11.5px;
+    font-weight: 650; cursor: pointer; white-space: nowrap; font-family: inherit;
+  }
+  .tags-add:hover { background: rgba(59, 130, 246, 0.16); }
+  .settings-footer {
+    position: sticky; bottom: 14px; z-index: 20; margin-top: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px; border-radius: 16px; border: 1px solid var(--border-strong);
+    background: rgba(13, 21, 37, 0.92); backdrop-filter: blur(10px);
+    box-shadow: 0 18px 44px rgba(2, 6, 23, 0.45);
+  }
+  .settings-footer-status { font-size: 12px; color: var(--muted); }
+  .settings-footer-status.dirty { color: #93c5fd; font-weight: 600; }
+  .settings-footer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .save-settings-btn[disabled] { opacity: 0.48; cursor: not-allowed; pointer-events: none; box-shadow: none; }
+
+  @media (max-width: 820px) {
+    .top-tabs { order: 3; width: 100%; justify-content: center; }
+    .top-actions { margin-left: auto; }
+  }
+  @media (max-width: 720px) {
+    .setting-row { grid-template-columns: 1fr; gap: 8px; padding: 13px 0; }
+    input.inp[type="number"] { max-width: 100%; }
+    .settings-footer { bottom: 8px; padding: 11px 13px; }
+    .settings-footer-actions { width: 100%; }
+    .settings-footer-actions .btn { flex: 1 1 auto; }
+  }
+
 </style>
 </head>
 <body>
@@ -333,21 +489,40 @@
       </div>
       <div>
         <div class="eyebrow">ASTRBOT · QQ WATCHDOG</div>
-        <h1>QQ 看门狗 <span class="h1-sub">· 状态看板</span></h1>
+        <h1>QQ 看门狗 <span class="h1-sub" id="pageSubTitle">· 状态看板</span></h1>
       </div>
     </div>
+    <nav class="top-tabs" role="tablist" aria-label="页面切换">
+      <button type="button" class="tab-btn is-active" data-tab="dashboard" role="tab" aria-selected="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.4-6 4.2 12 2.4-6H21"/></svg>
+        状态看板
+      </button>
+      <button type="button" class="tab-btn" data-tab="settings" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z"/></svg>
+        设置
+      </button>
+    </nav>
     <div class="top-actions">
-      <button type="button" class="btn btn-ghost" id="btnRefresh" data-act="refresh">
+      <button type="button" class="btn btn-ghost dash-only" id="btnRefresh" data-act="refresh">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4.5V10h-5.5"/></svg>
         刷新
       </button>
-      <button type="button" class="btn btn-primary" data-act="run_cycle">
+      <button type="button" class="btn btn-primary dash-only" data-act="run_cycle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h3.8l2-5 4 10 2-5h3.2"/></svg>
         立即探活一轮
+      </button>
+      <button type="button" class="btn btn-ghost settings-only" id="btnReloadSettings" data-act="reload_settings" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4.5V10h-5.5"/></svg>
+        重新加载
+      </button>
+      <button type="button" class="btn btn-primary save-settings-btn settings-only" data-act="save_settings" hidden disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+        保存设置
       </button>
     </div>
   </header>
 
+  <main id="viewDashboard">
   <div class="notice" id="notice" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8.5 15h-17L12 4z"/><path d="M12 9.5v4"/><circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/></svg>
     <span id="noticeText"></span>
@@ -443,6 +618,42 @@
       </div>
     </div>
   </section>
+  </main>
+
+  <main id="viewSettings" hidden>
+    <section class="hero settings-hero">
+      <svg class="hero-art" viewBox="0 0 270 230" aria-hidden="true">
+        <circle cx="190" cy="112" r="78" fill="rgba(59,130,246,.14)" />
+        <circle cx="178" cy="98" r="92" fill="none" stroke="rgba(96,165,250,.30)" stroke-width="1" />
+        <circle cx="106" cy="132" r="56" fill="rgba(56,189,248,.12)" stroke="rgba(56,189,248,.24)" stroke-width="1" />
+        <circle cx="214" cy="150" r="24" fill="rgba(59,130,246,.9)" opacity=".85" />
+      </svg>
+      <div class="hero-content">
+        <div class="hero-eyebrow">CONFIGURATION</div>
+        <h2 class="hero-title">插件设置</h2>
+        <p class="hero-desc">修改监控目标、告警渠道与通知策略。保存后立即生效，无需重载插件；授权码与 Webhook 密钥等敏感字段不会回显，留空表示保持原值。</p>
+        <div class="hero-chips">
+          <span class="chip"><i class="dot green"></i>保存后立即生效</span>
+          <span class="chip">敏感字段不回显</span>
+          <span class="chip" id="settingsDirtyChip">加载中…</span>
+        </div>
+      </div>
+    </section>
+
+    <div id="settingsContent">
+      <section class="panel" style="margin-top:16px">
+        <div class="empty">正在加载设置…</div>
+      </section>
+    </div>
+
+    <div class="settings-footer">
+      <div class="settings-footer-status" id="settingsFooterText">正在加载设置…</div>
+      <div class="settings-footer-actions">
+        <button type="button" class="btn btn-ghost" data-act="reload_settings">重新加载</button>
+        <button type="button" class="btn btn-primary save-settings-btn" data-act="save_settings" disabled>保存设置</button>
+      </div>
+    </div>
+  </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -477,6 +688,67 @@
   };
 
   const state = { data: null, loaded: false, busy: false, booted: false };
+  const SETTINGS_GROUPS = [
+    {
+      id: "monitor",
+      title: "监控与探活",
+      desc: "监控目标、探活周期、掉线/恢复判定阈值与登录态/群活跃度检查",
+      open: true,
+      keys: [
+        "enabled", "watch_target", "watch_targets", "service_targets",
+        "probe_interval", "offline_threshold", "online_threshold",
+        "alert_cooldown", "repeat_alert_interval", "undelivered_retry_interval",
+        "heartbeat_timeout", "probe_timeout", "http_status_url",
+        "check_login_info", "watch_groups", "group_idle_timeout", "check_group_events"
+      ]
+    },
+    {
+      id: "channels",
+      title: "告警渠道",
+      desc: "邮件、Webhook、平台会话参数，以及降级顺序、重试与渠道熔断",
+      open: true,
+      keys: [
+        "email_enable", "email_smtp_host", "email_smtp_port", "email_use_ssl",
+        "email_username", "email_password", "email_sender", "email_recipients",
+        "webhook_enable", "webhook_url", "webhook_secret", "webhook_type",
+        "platform_enable", "platform_channel", "platform_umo",
+        "channel_order", "dispatch_mode", "channel_retries",
+        "channel_breaker_threshold", "channel_breaker_cooldown"
+      ]
+    },
+    {
+      id: "policy",
+      title: "告警策略",
+      desc: "静默时段、ACK 与升级链、聚合、抖动抑制、每日摘要与管理员限制",
+      open: true,
+      keys: [
+        "quiet_hours", "quiet_urgent_exception", "quiet_weekdays", "quiet_dates",
+        "escalate_after", "escalate_channels", "escalate_stages",
+        "aggregate_alerts", "flap_window", "flap_hits",
+        "daily_summary_enable", "daily_summary_time", "admins_only"
+      ]
+    },
+    {
+      id: "templates",
+      title: "消息模板",
+      desc: "自定义各类通知正文；留空使用内置模板，支持占位符",
+      open: false,
+      keys: [
+        "alert_template", "recover_template", "repeat_template",
+        "escalate_template", "flap_template", "aggregate_template"
+      ]
+    }
+  ];
+  const settingsState = {
+    loaded: false,
+    loading: false,
+    busy: false,
+    schema: null,
+    config: {},
+    original: {},
+    secretSet: {},
+    view: "dashboard"
+  };
   let refreshTimer = 0;
   let refreshing = false;
   let toastTimer = 0;
@@ -722,6 +994,330 @@
     renderEvents(d);
   }
 
+  function deepCopy(value) {
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch (err) {
+      return value;
+    }
+  }
+
+  function normalizeConfig(schema, config) {
+    const out = {};
+    const src = config && typeof config === "object" ? config : {};
+    Object.keys(schema || {}).forEach((key) => {
+      const meta = schema[key] || {};
+      const value = Object.prototype.hasOwnProperty.call(src, key) ? src[key] : meta.default;
+      if (meta.secret) {
+        out[key] = "";
+        return;
+      }
+      if (meta.type === "bool") {
+        out[key] = Boolean(value);
+      } else if (meta.type === "list") {
+        out[key] = Array.isArray(value) ? value.map((item) => String(item)) : [];
+      } else if (meta.type === "int" || meta.type === "float") {
+        out[key] = value === "" || value == null ? "" : Number(value);
+      } else {
+        out[key] = value == null ? "" : String(value);
+      }
+    });
+    return out;
+  }
+
+  function settingsGroups() {
+    const schema = settingsState.schema || {};
+    const known = new Set();
+    const groups = SETTINGS_GROUPS.map((group) => {
+      const keys = group.keys.filter((key) => Object.prototype.hasOwnProperty.call(schema, key));
+      keys.forEach((key) => known.add(key));
+      return { ...group, keys };
+    }).filter((group) => group.keys.length);
+    const extra = Object.keys(schema).filter((key) => !known.has(key));
+    if (extra.length) {
+      groups.push({ id: "other", title: "其他设置", desc: "未归类的配置项", open: true, keys: extra });
+    }
+    return groups;
+  }
+
+  function tagsInnerHtml(key) {
+    const items = Array.isArray(settingsState.config[key]) ? settingsState.config[key] : [];
+    const chips = items.map((item, index) =>
+      '<span class="tag-chip"><span title="' + esc(item) + '">' + esc(item) + "</span>" +
+      '<button type="button" class="tag-remove" data-tag-remove="' + esc(key) + '" data-tag-index="' + index + '" aria-label="移除 ' + esc(item) + '">×</button></span>'
+    ).join("");
+    return chips +
+      '<input type="text" class="tags-input" data-tags-input="' + esc(key) + '" placeholder="输入后回车或点添加">' +
+      '<button type="button" class="tags-add" data-tags-add="' + esc(key) + '">添加</button>';
+  }
+
+  function renderSettingControl(key, meta, value) {
+    if (meta.type === "bool") {
+      return '<label class="switch"><input type="checkbox" data-bool="' + esc(key) + '"' + (value ? " checked" : "") +
+        '><span class="switch-track"><span class="switch-thumb"></span></span><span class="switch-state" data-switch-state="' +
+        esc(key) + '">' + (value ? "已开启" : "已关闭") + "</span></label>";
+    }
+    if (meta.type === "list" && Array.isArray(meta.options) && meta.options.length) {
+      const current = Array.isArray(value) ? value : [];
+      const labels = Array.isArray(meta.labels) ? meta.labels : [];
+      return '<div class="check-group">' + meta.options.map((option, index) => {
+        const label = labels[index] != null ? labels[index] : option;
+        return '<label class="check-item"><input type="checkbox" data-list-option="' + esc(key) + '" value="' +
+          esc(option) + '"' + (current.indexOf(String(option)) >= 0 ? " checked" : "") + "><span>" + esc(label) + "</span></label>";
+      }).join("") + "</div>";
+    }
+    if (meta.type === "list") {
+      return '<div class="tags-box" data-tags="' + esc(key) + '">' + tagsInnerHtml(key) + "</div>";
+    }
+    if (meta.type === "int" || meta.type === "float") {
+      let attrs = "";
+      if (meta.min != null) attrs += ' min="' + esc(meta.min) + '"';
+      if (meta.max != null) attrs += ' max="' + esc(meta.max) + '"';
+      attrs += ' step="' + (meta.type === "float" ? "0.1" : "1") + '"';
+      return '<input type="number" class="inp" data-number="' + esc(key) + '" value="' +
+        esc(value === "" || value == null ? "" : value) + '"' + attrs + ">";
+    }
+    if (meta.secret) {
+      const isSet = Boolean(settingsState.secretSet[key]);
+      return '<div class="secret-wrap"><input type="password" class="inp" data-text="' + esc(key) +
+        '" value="" placeholder="' + (isSet ? "已设置，留空保持不变" : "未设置") +
+        '" autocomplete="new-password"><button type="button" class="secret-toggle" data-secret-toggle="' +
+        esc(key) + '" aria-label="显示或隐藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button></div>';
+    }
+    if (Array.isArray(meta.options) && meta.options.length) {
+      const labels = Array.isArray(meta.labels) ? meta.labels : [];
+      return '<div class="select-wrap"><select class="inp" data-select="' + esc(key) + '">' + meta.options.map((option, index) => {
+        const label = labels[index] != null ? labels[index] : option;
+        return '<option value="' + esc(option) + '"' + (String(value) === String(option) ? " selected" : "") + ">" + esc(label) + "</option>";
+      }).join("") + "</select></div>";
+    }
+    const text = value == null ? "" : String(value);
+    if (/_template$/.test(key) || text.indexOf("\n") >= 0) {
+      return '<textarea class="inp" rows="4" data-text="' + esc(key) + '" placeholder="' + esc(meta.placeholder || "") + '">' + esc(text) + "</textarea>";
+    }
+    return '<input type="text" class="inp" data-text="' + esc(key) + '" value="' + esc(text) + '" placeholder="' + esc(meta.placeholder || "") + '">';
+  }
+
+  function renderSettingField(key) {
+    const meta = (settingsState.schema || {})[key];
+    if (!meta) return "";
+    return '<div class="setting-row" data-setting-row="' + esc(key) + '">' +
+      '<div class="setting-info"><div class="setting-label">' + esc(meta.description || key) + "</div>" +
+      (meta.hint ? '<div class="setting-hint">' + esc(meta.hint) + "</div>" : "") + "</div>" +
+      '<div class="setting-control">' + renderSettingControl(key, meta, settingsState.config[key]) + "</div></div>";
+  }
+
+  function renderSettings() {
+    const groups = settingsGroups();
+    const html = groups.map((group) => (
+      '<details class="settings-section"' + (group.open ? " open" : "") + ">" +
+      '<summary><div><div class="settings-section-title">' + esc(group.title) + "</div>" +
+      '<div class="settings-section-desc">' + esc(group.desc || "") + "</div></div>" +
+      '<svg class="settings-section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>' +
+      '<div class="settings-section-body">' + group.keys.map(renderSettingField).join("") + "</div></details>"
+    )).join("");
+    $("settingsContent").innerHTML = html || '<section class="panel" style="margin-top:16px"><div class="empty">暂无可配置项</div></section>';
+    updateFieldVisibility();
+  }
+
+  function updateFieldVisibility() {
+    const schema = settingsState.schema || {};
+    document.querySelectorAll("#settingsContent [data-setting-row]").forEach((row) => {
+      const key = row.getAttribute("data-setting-row");
+      const meta = schema[key] || {};
+      const condition = meta.condition;
+      let visible = true;
+      if (condition && typeof condition === "object") {
+        visible = Object.keys(condition).every((dep) => settingsState.config[dep] === condition[dep]);
+      }
+      row.classList.toggle("is-hidden", !visible);
+    });
+  }
+
+  function isSettingsDirty() {
+    const schema = settingsState.schema || {};
+    for (const key of Object.keys(schema)) {
+      const meta = schema[key] || {};
+      if (meta.secret) {
+        if (typeof settingsState.config[key] === "string" && settingsState.config[key] !== "") return true;
+        continue;
+      }
+      if (JSON.stringify(settingsState.config[key]) !== JSON.stringify(settingsState.original[key])) return true;
+    }
+    return false;
+  }
+
+  function updateSaveState() {
+    const dirty = settingsState.loaded && isSettingsDirty();
+    document.querySelectorAll(".save-settings-btn").forEach((btn) => {
+      btn.disabled = !dirty || settingsState.busy;
+    });
+    const chip = $("settingsDirtyChip");
+    if (chip) chip.textContent = !settingsState.loaded ? "加载中…" : dirty ? "有未保存的修改" : "已是最新";
+    const footer = $("settingsFooterText");
+    if (footer) {
+      footer.textContent = !settingsState.loaded ? "正在加载设置…" : dirty ? "有未保存的修改，保存后立即生效" : "所有修改已保存";
+      footer.classList.toggle("dirty", dirty);
+    }
+  }
+
+  function refreshTagsBox(key) {
+    const box = document.querySelector('#settingsContent .tags-box[data-tags="' + key + '"]');
+    if (box) box.innerHTML = tagsInnerHtml(key);
+  }
+
+  function afterSettingsChange() {
+    updateFieldVisibility();
+    updateSaveState();
+  }
+
+  function addTagValue(key, inputEl) {
+    const value = String(inputEl && inputEl.value != null ? inputEl.value : "").trim();
+    if (!value) return;
+    const list = Array.isArray(settingsState.config[key]) ? settingsState.config[key].slice() : [];
+    if (list.indexOf(value) < 0) list.push(value);
+    settingsState.config[key] = list;
+    refreshTagsBox(key);
+    const nextInput = document.querySelector('#settingsContent .tags-box[data-tags="' + key + '"] [data-tags-input]');
+    if (nextInput) nextInput.focus();
+    afterSettingsChange();
+  }
+
+  function collectSettingsPayload() {
+    const schema = settingsState.schema || {};
+    const out = {};
+    Object.keys(schema).forEach((key) => {
+      const meta = schema[key] || {};
+      const value = settingsState.config[key];
+      if (meta.secret) {
+        if (typeof value === "string" && value !== "") out[key] = value;
+        return;
+      }
+      if (meta.type === "list") out[key] = Array.isArray(value) ? value.slice() : [];
+      else if (meta.type === "int" || meta.type === "float") out[key] = value === "" || value == null ? "" : Number(value);
+      else out[key] = value == null ? "" : value;
+    });
+    return out;
+  }
+
+  async function loadSettings(manual) {
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.apiGet !== "function") {
+      showBridgeMissing();
+      return;
+    }
+    if (settingsState.loading) return;
+    settingsState.loading = true;
+    const reloadBtn = $("btnReloadSettings");
+    if (manual && reloadBtn) reloadBtn.disabled = true;
+    if (!settingsState.loaded) {
+      $("settingsContent").innerHTML = '<section class="panel" style="margin-top:16px"><div class="empty">正在加载设置…</div></section>';
+    }
+    try {
+      const data = await bridge.apiGet("settings");
+      if (!data || typeof data !== "object" || !data.schema || typeof data.schema !== "object") {
+        throw new Error("返回数据格式异常");
+      }
+      settingsState.schema = data.schema;
+      settingsState.config = normalizeConfig(data.schema, data.config || {});
+      settingsState.original = deepCopy(settingsState.config);
+      settingsState.secretSet = data.secret_set && typeof data.secret_set === "object" ? data.secret_set : {};
+      settingsState.loaded = true;
+      renderSettings();
+      updateSaveState();
+      if (manual) showToast("设置已重新加载", "ok");
+    } catch (err) {
+      settingsState.loaded = false;
+      $("settingsContent").innerHTML = '<section class="panel" style="margin-top:16px"><div class="empty">加载设置失败：' + esc(errorMessage(err)) + "</div></section>";
+      updateSaveState();
+      showToast("加载设置失败：" + errorMessage(err), "error");
+    } finally {
+      settingsState.loading = false;
+      if (reloadBtn) reloadBtn.disabled = false;
+    }
+  }
+
+  async function saveSettings() {
+    if (settingsState.busy || !settingsState.loaded) return;
+    if (!isSettingsDirty()) {
+      showToast("没有需要保存的修改");
+      return;
+    }
+    const schema = settingsState.schema || {};
+    for (const key of Object.keys(schema)) {
+      const meta = schema[key] || {};
+      if (meta.type === "int" || meta.type === "float") {
+        const value = settingsState.config[key];
+        if (value === "" || value == null || Number.isNaN(Number(value))) {
+          showToast("请填写有效数字：" + (meta.description || key), "error");
+          return;
+        }
+      }
+    }
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.apiPost !== "function") {
+      showBridgeMissing();
+      showToast("视图桥接尚未就绪，无法保存设置", "error");
+      return;
+    }
+    settingsState.busy = true;
+    updateSaveState();
+    try {
+      const res = await bridge.apiPost("settings", { settings: collectSettingsPayload() });
+      if (res && res.ok) {
+        if (res.settings && typeof res.settings === "object" && res.settings.schema) {
+          settingsState.schema = res.settings.schema;
+          settingsState.config = normalizeConfig(res.settings.schema, res.settings.config || {});
+          settingsState.original = deepCopy(settingsState.config);
+          settingsState.secretSet = res.settings.secret_set && typeof res.settings.secret_set === "object" ? res.settings.secret_set : {};
+          settingsState.loaded = true;
+          renderSettings();
+        } else {
+          settingsState.loaded = false;
+          await loadSettings(false);
+        }
+        if (res.dashboard && typeof res.dashboard === "object") {
+          state.data = res.dashboard;
+          state.loaded = true;
+          render(res.dashboard);
+        } else {
+          refresh(false);
+        }
+        showToast("设置已保存并立即生效", "ok");
+      } else {
+        showToast("保存失败：" + ((res && res.error) || "未知错误"), "error");
+      }
+    } catch (err) {
+      showToast("保存失败：" + errorMessage(err), "error");
+    } finally {
+      settingsState.busy = false;
+      updateSaveState();
+    }
+  }
+
+  function switchView(view) {
+    if (view !== "settings" && view !== "dashboard") return;
+    settingsState.view = view;
+    const isSettings = view === "settings";
+    $("viewDashboard").hidden = isSettings;
+    $("viewSettings").hidden = !isSettings;
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      const active = btn.getAttribute("data-tab") === view;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll(".dash-only").forEach((el) => { el.hidden = isSettings; });
+    document.querySelectorAll(".settings-only").forEach((el) => { el.hidden = !isSettings; });
+    const subTitle = $("pageSubTitle");
+    if (subTitle) subTitle.textContent = isSettings ? "· 插件设置" : "· 状态看板";
+    if (isSettings) {
+      if (!settingsState.loaded && !settingsState.loading) loadSettings(false);
+      else updateSaveState();
+    } else if (state.booted) {
+      refresh(false);
+    }
+  }
+
   async function refresh(manual) {
     if (refreshing) return;
     const bridge = getBridge();
@@ -759,6 +1355,9 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>' +
       "请从 AstrBot WebUI 中打开此视图</div></div>";
     $("events").innerHTML = '<div class="empty">等待视图桥接就绪</div>';
+    if ($("settingsContent")) {
+      $("settingsContent").innerHTML = '<section class="panel" style="margin-top:16px"><div class="empty">请从 AstrBot WebUI 中打开此视图</div></section>';
+    }
   }
 
   function waitForBridge(timeoutMs) {
@@ -803,6 +1402,14 @@
       await refresh(true);
       return;
     }
+    if (act === "reload_settings") {
+      await loadSettings(true);
+      return;
+    }
+    if (act === "save_settings") {
+      await saveSettings();
+      return;
+    }
     if (state.busy) return;
     const bridge = getBridge();
     if (!bridge || typeof bridge.apiPost !== "function") {
@@ -843,10 +1450,101 @@
   }
 
   document.addEventListener("click", (event) => {
+    const tabBtn = event.target && event.target.closest ? event.target.closest("[data-tab]") : null;
+    if (tabBtn) {
+      event.preventDefault();
+      switchView(tabBtn.getAttribute("data-tab"));
+      return;
+    }
     const btn = event.target && event.target.closest ? event.target.closest("[data-act]") : null;
     if (!btn) return;
     event.preventDefault();
     runAction(btn.dataset.act, btn);
+  });
+
+  $("settingsContent").addEventListener("change", (event) => {
+    const el = event.target;
+    if (!el || !el.getAttribute) return;
+    const boolKey = el.getAttribute("data-bool");
+    if (boolKey) {
+      settingsState.config[boolKey] = Boolean(el.checked);
+      const label = el.closest(".switch") ? el.closest(".switch").querySelector("[data-switch-state]") : null;
+      if (label) label.textContent = el.checked ? "已开启" : "已关闭";
+      afterSettingsChange();
+      return;
+    }
+    const listKey = el.getAttribute("data-list-option");
+    if (listKey) {
+      const option = el.value;
+      const list = Array.isArray(settingsState.config[listKey]) ? settingsState.config[listKey].slice() : [];
+      const idx = list.indexOf(option);
+      if (el.checked && idx < 0) list.push(option);
+      if (!el.checked && idx >= 0) list.splice(idx, 1);
+      settingsState.config[listKey] = list;
+      afterSettingsChange();
+      return;
+    }
+    const selectKey = el.getAttribute("data-select");
+    if (selectKey) {
+      settingsState.config[selectKey] = el.value;
+      afterSettingsChange();
+      return;
+    }
+    const numberKey = el.getAttribute("data-number");
+    if (numberKey) {
+      settingsState.config[numberKey] = el.value === "" ? "" : Number(el.value);
+      afterSettingsChange();
+    }
+  });
+
+  $("settingsContent").addEventListener("input", (event) => {
+    const el = event.target;
+    if (!el || !el.getAttribute) return;
+    const textKey = el.getAttribute("data-text");
+    if (textKey) {
+      settingsState.config[textKey] = el.value;
+      updateSaveState();
+    }
+  });
+
+  $("settingsContent").addEventListener("keydown", (event) => {
+    const el = event.target;
+    if (!el || !el.getAttribute) return;
+    const key = el.getAttribute("data-tags-input");
+    if (key && event.key === "Enter") {
+      event.preventDefault();
+      addTagValue(key, el);
+    }
+  });
+
+  $("settingsContent").addEventListener("click", (event) => {
+    const target = event.target && event.target.closest
+      ? event.target.closest("[data-tag-remove],[data-tags-add],[data-secret-toggle]")
+      : null;
+    if (!target) return;
+    event.preventDefault();
+    const removeKey = target.getAttribute("data-tag-remove");
+    if (removeKey) {
+      const index = Number(target.getAttribute("data-tag-index"));
+      const list = Array.isArray(settingsState.config[removeKey]) ? settingsState.config[removeKey].slice() : [];
+      if (index >= 0 && index < list.length) list.splice(index, 1);
+      settingsState.config[removeKey] = list;
+      refreshTagsBox(removeKey);
+      afterSettingsChange();
+      return;
+    }
+    const addKey = target.getAttribute("data-tags-add");
+    if (addKey) {
+      const box = target.closest(".tags-box");
+      addTagValue(addKey, box ? box.querySelector("[data-tags-input]") : null);
+      return;
+    }
+    const secretKey = target.getAttribute("data-secret-toggle");
+    if (secretKey) {
+      const wrap = target.closest(".secret-wrap");
+      const input = wrap ? wrap.querySelector("input") : null;
+      if (input) input.type = input.type === "password" ? "text" : "password";
+    }
   });
 
   document.addEventListener("visibilitychange", () => {
