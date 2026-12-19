@@ -8,7 +8,7 @@
 DEFAULT_LOCALE = "zh-CN"
 
 # 告警模板可用字段（供 README 与自检使用）。
-ALERT_FIELDS = ("event", "target", "time", "reason", "failures", "action")
+ALERT_FIELDS = ("event", "target", "time", "reason", "failures", "action", "duration")
 
 _MESSAGES: dict[str, dict[str, str]] = {
     "zh-CN": {
@@ -31,11 +31,23 @@ _MESSAGES: dict[str, dict[str, str]] = {
         ),
         "alert_title_offline": "QQ 看门狗：{target} 掉线",
         "alert_title_recover": "QQ 看门狗：{target} 已恢复",
+        "alert_title_repeat": "QQ 看门狗：{target} 仍处于离线",
         "action_offline": "请检查协议端进程与反向 WebSocket 连接，必要时重启协议端。",
         "action_recover": "无需操作，监控继续。",
         "event_offline": "下线",
         "event_recover": "恢复",
+        "event_repeat": "持续离线",
         "event_test": "测试告警",
+        "alert_repeat": (
+            "【QQ 看门狗 · 持续离线提醒】\n"
+            "事件：{event}\n"
+            "被监控端：{target}\n"
+            "时间：{time}\n"
+            "已持续离线：{duration}\n"
+            "连续失败：{failures} 次\n"
+            "最后错误：{reason}\n"
+            "建议操作：{action}"
+        ),
         # 命令回复
         "cmd_status": (
             "QQ 看门狗状态\n"
@@ -45,6 +57,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "连续失败/成功：{fail}/{ok}\n"
             "最近探活：{last_probe}\n"
             "最近告警：{last_alert}\n"
+            "今日掉线：{today_offline} 次（离线 {today_offline_time}）\n"
+            "未送达告警：{undelivered} 条\n"
             "临时静默至：{muted_until}\n"
             "渠道健康：{channels}\n"
             "授权码指纹：{fp}"
@@ -84,6 +98,25 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "all_channels_failed": "所有渠道均发送失败",
         "delivered_by": "已送达：{channels}",
         "undelivered_saved": "告警未能送达，已本地记录。",
+        "cmd_history_empty": "暂无掉线/恢复记录。",
+        "cmd_history_header": "QQ 看门狗 · 最近事件（最多 {n} 条，最新在前）\n",
+        "cmd_history_line": "{time}  {state}{duration}  [{method}] {reason}",
+        "cmd_history_duration": "（离线 {duration}）",
+        "state_online": "恢复在线",
+        "state_offline": "掉线",
+        "state_recovering": "恢复中",
+        "state_suspect": "可疑",
+        "cmd_stats_header": "QQ 看门狗 · 掉线统计\n",
+        "cmd_stats_today": "今日：掉线 {offline} 次，累计离线 {offline_time}\n",
+        "cmd_stats_week": (
+            "近 7 天：掉线 {offline} 次，累计离线 {offline_time}，"
+            "最长单次 {max_offline}，平均恢复 {avg_recover}\n"
+        ),
+        "cmd_stats_last_offline": "最近掉线：{ts}\n",
+        "cmd_stats_last_recover": "最近恢复：{ts}",
+        "cmd_resend_none": "没有待补发的未送达告警。",
+        "cmd_resend_no_channel": "当前没有可用的告警渠道，未送达告警仍保留在队列中（{pending} 条）。",
+        "cmd_resend_result": "补发完成：成功 {delivered} 条，仍失败 {failed} 条，过期丢弃 {expired} 条；队列剩余 {pending} 条。",
     },
     "en-US": {
         "alert_offline": (
@@ -104,11 +137,23 @@ _MESSAGES: dict[str, dict[str, str]] = {
         ),
         "alert_title_offline": "QQ Watchdog: {target} offline",
         "alert_title_recover": "QQ Watchdog: {target} recovered",
+        "alert_title_repeat": "QQ Watchdog: {target} still offline",
         "action_offline": "Check the protocol adapter process and reverse WebSocket, restart it if needed.",
         "action_recover": "No action needed; monitoring continues.",
         "event_offline": "offline",
         "event_recover": "recovered",
+        "event_repeat": "still offline",
         "event_test": "test alert",
+        "alert_repeat": (
+            "[QQ Watchdog · STILL OFFLINE]\n"
+            "Event: {event}\n"
+            "Target: {target}\n"
+            "Time: {time}\n"
+            "Offline for: {duration}\n"
+            "Consecutive failures: {failures}\n"
+            "Last error: {reason}\n"
+            "Suggested action: {action}"
+        ),
         "cmd_status": (
             "QQ Watchdog status\n"
             "Enabled: {enabled}\n"
@@ -117,6 +162,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Fail/OK streak: {fail}/{ok}\n"
             "Last probe: {last_probe}\n"
             "Last alert: {last_alert}\n"
+            "Offline today: {today_offline} (offline {today_offline_time})\n"
+            "Undelivered alerts: {undelivered}\n"
             "Muted until: {muted_until}\n"
             "Channels: {channels}\n"
             "Secret fingerprint: {fp}"
@@ -156,6 +203,25 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "all_channels_failed": "All channels failed",
         "delivered_by": "Delivered via: {channels}",
         "undelivered_saved": "Alert could not be delivered; saved locally.",
+        "cmd_history_empty": "No offline/recovery events yet.",
+        "cmd_history_header": "QQ Watchdog · recent events (up to {n}, newest first)\n",
+        "cmd_history_line": "{time}  {state}{duration}  [{method}] {reason}",
+        "cmd_history_duration": " (offline {duration})",
+        "state_online": "recovered",
+        "state_offline": "offline",
+        "state_recovering": "recovering",
+        "state_suspect": "suspect",
+        "cmd_stats_header": "QQ Watchdog · outage stats\n",
+        "cmd_stats_today": "Today: {offline} offline event(s), total offline {offline_time}\n",
+        "cmd_stats_week": (
+            "Last 7 days: {offline} offline event(s), total offline {offline_time}, "
+            "longest {max_offline}, avg recovery {avg_recover}\n"
+        ),
+        "cmd_stats_last_offline": "Last offline: {ts}\n",
+        "cmd_stats_last_recover": "Last recovery: {ts}",
+        "cmd_resend_none": "No undelivered alerts to resend.",
+        "cmd_resend_no_channel": "No alert channel available; {pending} undelivered alert(s) kept in queue.",
+        "cmd_resend_result": "Resend finished: {delivered} delivered, {failed} failed, {expired} expired; {pending} left in queue.",
     },
 }
 
@@ -181,6 +247,24 @@ def probe_method_label(method: str, locale: str = DEFAULT_LOCALE) -> str:
     """把探活方式标识转成可读文案；未知值原样返回。"""
     labels = _PROBE_METHOD_LABELS.get(locale, _PROBE_METHOD_LABELS[DEFAULT_LOCALE])
     return labels.get(str(method), str(method))
+
+
+def format_duration(seconds: float | int, locale: str = DEFAULT_LOCALE) -> str:
+    """把秒数格式化为可读时长（中文 / English）。"""
+    total = max(0, int(round(float(seconds or 0))))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if locale == "en-US":
+        if hours:
+            return f"{hours}h {minutes}m"
+        if minutes:
+            return f"{minutes}m {secs}s"
+        return f"{secs}s"
+    if hours:
+        return f"{hours} 小时 {minutes} 分钟"
+    if minutes:
+        return f"{minutes} 分钟 {secs} 秒"
+    return f"{secs} 秒"
 
 
 def t(key: str, locale: str = DEFAULT_LOCALE, **params: object) -> str:

@@ -170,6 +170,22 @@
     "hint": "告警后这段时间内重复失败只记录、不重复打扰。默认 600 秒(10 分钟)。",
     "collapsed": true
   },
+  "repeat_alert_interval": {
+    "description": "持续离线提醒间隔（秒）",
+    "type": "int",
+    "default": 0,
+    "min": 0,
+    "hint": "掉线持续未恢复时，每隔这么多秒再发一次提醒（附已持续离线时长）；0=关闭，不重复提醒。",
+    "collapsed": true
+  },
+  "undelivered_retry_interval": {
+    "description": "未送达告警自动补发间隔（秒）",
+    "type": "int",
+    "default": 300,
+    "min": 0,
+    "hint": "全渠道失败的告警会落盘，并按此基础间隔指数退避重试（最长 24 小时）；0=不自动补发（仍可用 /wd_resend 手动补发）。",
+    "collapsed": true
+  },
   "heartbeat_timeout": {
     "description": "心跳兜底超时（秒）",
     "type": "int",

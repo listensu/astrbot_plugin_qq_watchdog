@@ -24,10 +24,10 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools
 
 from .dispatcher import dispatch
-from .i18n import probe_method_label, t
+from .i18n import format_duration, probe_method_label, t
 from .notifiers import BaseNotifier, EmailNotifier, PlatformNotifier, WebhookNotifier
 from .probe import PlatformProbe
-from .state_machine import WatchStateMachine
+from .state_machine import Transition, WatchState, WatchStateMachine
 from .store import WatchStore
 
 
@@ -36,6 +36,8 @@ PLUGIN_NAME = "astrbot_plugin_qq_watchdog"
 _KV_BINDINGS_KEY = "watchdog.bindings"
 # 用户输入的敏感值只以 MD5 摘要形式存放，绝不写入原值。
 _KV_SECRET_FP_KEY = "watchdog.secret_fingerprint"
+# 未送达告警队列最长保留时长（秒）：超过后不再补发。
+_UNDELIVERED_TTL = 24 * 3600
 
 
 def md5_fingerprint(value: str) -> str:
@@ -85,6 +87,61 @@ def _in_quiet_hours(quiet: str, now: datetime | None = None) -> bool:
     return cur >= start or cur < end
 
 
+def _safe_int(value: Any, default: int) -> int:
+    """宽容地把配置值转成整数；非法值回退默认。"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _day_key(ts: float) -> str:
+    """本地日期键（YYYY-MM-DD），供按天统计使用。"""
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+
+
+def _empty_day() -> dict[str, Any]:
+    """一天的统计桶初始值。"""
+    return {
+        "offline_count": 0,
+        "offline_seconds": 0.0,
+        "max_offline_seconds": 0.0,
+        "recover_count": 0,
+        "recover_sum_seconds": 0.0,
+    }
+
+
+def _sum_days(days: dict[str, Any], keys: list[str]) -> dict[str, Any]:
+    """把若干天（keys）的统计桶相加；缺失的日期按空桶处理。"""
+    total = _empty_day()
+    for key in keys:
+        day = days.get(key)
+        if not isinstance(day, dict):
+            continue
+        total["offline_count"] += int(day.get("offline_count", 0) or 0)
+        total["offline_seconds"] += float(day.get("offline_seconds", 0.0) or 0.0)
+        total["max_offline_seconds"] = max(
+            total["max_offline_seconds"],
+            float(day.get("max_offline_seconds", 0.0) or 0.0),
+        )
+        total["recover_count"] += int(day.get("recover_count", 0) or 0)
+        total["recover_sum_seconds"] += float(
+            day.get("recover_sum_seconds", 0.0) or 0.0
+        )
+    return total
+
+
+def _fmt_ts(ts: Any) -> str:
+    """把时间戳格式化为本地可读时间；0/非法值返回破折号。"""
+    try:
+        val = float(ts or 0)
+    except (TypeError, ValueError):
+        return "—"
+    if val <= 0:
+        return "—"
+    return datetime.fromtimestamp(val).strftime("%m-%d %H:%M:%S")
+
+
 class QQWatchdogPlugin(Star):
     """QQ 看门狗插件主类。"""
 
@@ -117,7 +174,11 @@ class QQWatchdogPlugin(Star):
         data_dir = StarTools.get_data_dir(plugin_name)
         self.store = WatchStore(data_dir)
 
-        self.sm = WatchStateMachine()
+        self.sm = WatchStateMachine(
+            offline_threshold=_safe_int(self._cfg("offline_threshold", 3), 3),
+            online_threshold=_safe_int(self._cfg("online_threshold", 2), 2),
+            alert_cooldown=_safe_int(self._cfg("alert_cooldown", 600), 600),
+        )
         self.sm.load(self.store.get_state())
         self.probe = None  # type: ignore[assignment]
         self._init_probe()
@@ -531,12 +592,16 @@ class QQWatchdogPlugin(Star):
         muted = self.sm.is_muted() or _in_quiet_hours(str(self._cfg("quiet_hours", "")))
         # 下线告警视为紧急：静默时段仍可发送（可配置）。
         urgent = result is not None and not result.ok
+        prev_last_alert = float(self.sm.snapshot.last_alert_ts or 0.0)
+        prev_alert_count = int(self.sm.snapshot.alert_count or 0)
         transition = self.sm.on_probe(
             result.ok,
             reason=result.reason,
             muted=muted,
             urgent=urgent and bool(self._cfg("quiet_urgent_exception", True)),
         )
+        now = time.time()
+        event_duration = self._record_transition_stats(transition)
 
         if transition.changed:
             self.logger.info(
@@ -549,21 +614,212 @@ class QQWatchdogPlugin(Star):
         if transition.suppressed:
             self.logger.info("告警被抑制（冷却/静默）")
 
+        # 持续离线（探活前已是 OFFLINE）：是否重发交给 repeat_alert_interval 策略，
+        # 回滚状态机冷却到期时记账的 last_alert_ts/alert_count，避免“没发送却算最近告警”。
+        continued_offline = (
+            transition.previous == WatchState.OFFLINE
+            and self.sm.state == WatchState.OFFLINE
+        )
+        alert_event = transition.event if transition.should_alert else None
+        if alert_event and continued_offline:
+            alert_event = None
+            self.sm.snapshot.last_alert_ts = prev_last_alert
+            self.sm.snapshot.alert_count = prev_alert_count
+
         # 持久化快照（每次探活都写，保证 last_probe 等字段最新）。
         self.store.set_state(self.sm.snapshot.to_dict())
-        self.store.append_event(
-            {
-                "kind": "probe",
-                "ok": result.ok,
-                "method": result.method,
-                "reason": result.reason,
-                "state": transition.state.value,
-                "changed": transition.changed,
-            }
-        )
+        if transition.changed:
+            self.store.append_event(
+                {
+                    "kind": "probe",
+                    "ok": result.ok,
+                    "method": result.method,
+                    "reason": result.reason,
+                    "state": transition.state.value,
+                    "changed": True,
+                    "duration": event_duration,
+                }
+            )
 
-        if transition.should_alert and transition.event:
-            await self._emit_alert(transition.event)
+        if alert_event:
+            await self._emit_alert(alert_event)
+        elif continued_offline and self._repeat_alert_due(now, muted):
+            await self._emit_alert("repeat")
+            self.sm.snapshot.last_alert_ts = time.time()
+            self.sm.snapshot.alert_count += 1
+            self.store.set_state(self.sm.snapshot.to_dict())
+
+        # 恢复时优先补发此前未送达的告警；其余周期按退避节奏重试。
+        if transition.event == "recover":
+            await self._flush_undelivered(force=True)
+        else:
+            await self._flush_undelivered()
+
+    # ------------------------------------------------------------------
+    # 统计 / 持续离线提醒 / 未送达补发
+    # ------------------------------------------------------------------
+    def _record_transition_stats(self, transition: Transition) -> float:
+        """累计按天的掉线/恢复统计；返回本次恢复对应的离线时长（秒）。"""
+        now = time.time()
+        stats = self.store.get_stats()
+        days = stats.get("days")
+        if not isinstance(days, dict):
+            days = {}
+        duration = 0.0
+        if transition.changed and transition.state == WatchState.OFFLINE:
+            # 仅首次进入离线时计数；RECOVERING 反复回到 OFFLINE 不重复计数。
+            if float(self.sm.snapshot.offline_since or 0.0) <= 0:
+                self.sm.snapshot.offline_since = now
+                day = days.setdefault(_day_key(now), _empty_day())
+                day["offline_count"] = int(day.get("offline_count", 0)) + 1
+                stats["last_offline_ts"] = now
+        elif transition.event == "recover":
+            start = float(self.sm.snapshot.offline_since or 0.0) or float(
+                self.sm.snapshot.last_alert_ts or 0.0
+            )
+            if start > 0:
+                duration = max(0.0, now - start)
+                if duration > 0:
+                    day = days.setdefault(_day_key(start), _empty_day())
+                    day["offline_seconds"] = (
+                        float(day.get("offline_seconds", 0.0)) + duration
+                    )
+                    day["max_offline_seconds"] = max(
+                        float(day.get("max_offline_seconds", 0.0)), duration
+                    )
+                    day["recover_count"] = int(day.get("recover_count", 0)) + 1
+                    day["recover_sum_seconds"] = (
+                        float(day.get("recover_sum_seconds", 0.0)) + duration
+                    )
+            self.sm.snapshot.offline_since = 0.0
+            stats["last_recover_ts"] = now
+        # 只保留最近 60 天，避免无限增长。
+        cutoff = _day_key(now - 60 * 86400)
+        stats["days"] = {
+            k: v for k, v in days.items() if isinstance(k, str) and k >= cutoff
+        }
+        self.store.set_stats(stats)
+        return duration
+
+    def _offline_duration_seconds(self) -> float:
+        """本轮离线已持续的秒数（告警/提醒用）。"""
+        start = float(self.sm.snapshot.offline_since or 0.0) or float(
+            self.sm.snapshot.last_alert_ts or 0.0
+        )
+        if start <= 0:
+            return 0.0
+        return max(0.0, time.time() - start)
+
+    def _repeat_alert_due(self, now: float, muted: bool = False) -> bool:
+        """是否该发“持续离线提醒”：间隔可配（0=关闭）；静默期不发。"""
+        if muted or self.sm.state != WatchState.OFFLINE:
+            return False
+        try:
+            interval = int(self._cfg("repeat_alert_interval", 0) or 0)
+        except (TypeError, ValueError):
+            interval = 0
+        if interval <= 0:
+            return False
+        last = float(self.sm.snapshot.last_alert_ts or 0.0)
+        return last > 0 and (now - last) >= interval
+
+    def _undelivered_retry_base(self) -> int:
+        """自动补发的基础间隔（秒）；0 表示不自动补发。"""
+        try:
+            return max(0, int(self._cfg("undelivered_retry_interval", 300) or 0))
+        except (TypeError, ValueError):
+            return 300
+
+    async def _flush_undelivered(self, *, force: bool = False) -> dict[str, int]:
+        """尝试补发未送达告警队列。
+
+        自动模式（force=False）受 ``undelivered_retry_interval`` 控制：间隔为 0
+        不自动补发；每失败一次按 2 倍指数退避；超过 24 小时丢弃。
+        force=True（恢复后 / 手动 /wd_resend）立即尝试，不受退避限制。
+        """
+        counts = {"delivered": 0, "failed": 0, "expired": 0, "pending": 0}
+        items = self.store.pending_undelivered()
+        if not items:
+            return counts
+        base = self._undelivered_retry_base()
+        if not force and base <= 0:
+            counts["pending"] = len(items)
+            return counts
+        notifiers = self._build_notifiers()
+        now = time.time()
+        mode = str(self._cfg("dispatch_mode", "sequential"))
+        retries = int(self._cfg("channel_retries", 2))
+        keep: list[dict[str, Any]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            ts = float(item.get("ts", 0.0) or 0.0)
+            attempts = int(item.get("attempts", 0) or 0)
+            last_try = float(item.get("last_try_ts", 0.0) or 0.0)
+            if ts > 0 and now - ts > _UNDELIVERED_TTL:
+                counts["expired"] += 1
+                self.logger.warning(
+                    "未送达告警已超过 24 小时，放弃补发（event=%s）",
+                    item.get("event", "?"),
+                )
+                continue
+            if not force and base > 0:
+                anchor = last_try if last_try > 0 else ts
+                if anchor > 0 and (now - anchor) < base * (2**attempts):
+                    keep.append(item)
+                    continue
+            if not notifiers:
+                keep.append(item)
+                continue
+            result = None
+            try:
+                result = await dispatch(
+                    notifiers,
+                    str(item.get("title", "")),
+                    str(item.get("text", "")),
+                    mode=mode,
+                    retries=retries,
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning(
+                    "补发未送达告警异常: %s: %s", type(exc).__name__, exc
+                )
+            if result is not None and result.ok:
+                counts["delivered"] += 1
+                self.logger.info(
+                    "已补发未送达告警（event=%s，渠道 %s）",
+                    item.get("event", "?"),
+                    ", ".join(result.delivered),
+                )
+                self.store.append_event(
+                    {
+                        "kind": "resend",
+                        "event": item.get("event", ""),
+                        "delivered": result.delivered,
+                        "ok": True,
+                    }
+                )
+            else:
+                counts["failed"] += 1
+                updated = dict(item)
+                updated["attempts"] = attempts + 1
+                updated["last_try_ts"] = now
+                keep.append(updated)
+        self.store.set_undelivered(keep)
+        counts["pending"] = len(keep)
+        return counts
+
+    def _history_events(self, limit: int = 10) -> list[dict[str, Any]]:
+        """返回最近的状态切换事件（最新在前）。"""
+        events = self.store.load().get("events")
+        if not isinstance(events, list):
+            return []
+        transitions = [
+            e
+            for e in events
+            if isinstance(e, dict) and e.get("kind") == "probe" and e.get("changed")
+        ]
+        return list(reversed(transitions))[: max(1, limit)]
 
     # ------------------------------------------------------------------
     # 告警渲染与分发
@@ -575,8 +831,9 @@ class QQWatchdogPlugin(Star):
         umo: str | None = None,
         failures: int = 0,
         reason: str = "",
+        duration: float = 0.0,
     ) -> tuple[str, str]:
-        """渲染标题与正文。event: offline / recover / test。
+        """渲染标题与正文。event: offline / recover / repeat / test。
 
         按官方 i18n 规范，语言查询传入 UMO 以读取会话实际生效的配置；
         后台告警没有消息会话时回退到默认配置。
@@ -590,16 +847,34 @@ class QQWatchdogPlugin(Star):
         except Exception:  # noqa: BLE001
             pass
         target = str(self._cfg("watch_target", "aiocqhttp"))
-        is_off = event == "offline"
+        is_off = event in ("offline", "repeat")
 
-        action_key = "action_offline" if is_off else "action_recover"
-        title_key = "alert_title_offline" if is_off else "alert_title_recover"
-        body_key = "alert_offline" if is_off else "alert_recover"
-        event_text = (
-            t("event_test", locale)
-            if event == "test"
-            else t("event_offline" if is_off else "event_recover", locale)
-        )
+        if event == "repeat":
+            action_key, title_key, body_key = (
+                "action_offline",
+                "alert_title_repeat",
+                "alert_repeat",
+            )
+        elif is_off:
+            action_key, title_key, body_key = (
+                "action_offline",
+                "alert_title_offline",
+                "alert_offline",
+            )
+        else:
+            action_key, title_key, body_key = (
+                "action_recover",
+                "alert_title_recover",
+                "alert_recover",
+            )
+        if event == "test":
+            event_text = t("event_test", locale)
+        elif event == "repeat":
+            event_text = t("event_repeat", locale)
+        elif is_off:
+            event_text = t("event_offline", locale)
+        else:
+            event_text = t("event_recover", locale)
 
         params = {
             "event": event_text,
@@ -608,6 +883,7 @@ class QQWatchdogPlugin(Star):
             "reason": reason or ("—" if not is_off else "unknown"),
             "failures": failures,
             "action": t(action_key, locale),
+            "duration": format_duration(duration, locale),
         }
 
         # WebUI 自定义模板优先；非法占位符由 i18n.t 兜底。
@@ -736,8 +1012,11 @@ class QQWatchdogPlugin(Star):
         title, body = await self._render_alert(
             event,
             umo=str(self._cfg("platform_umo", "") or "") or None,
-            failures=self.sm.snapshot.fail_streak if event == "offline" else 0,
+            failures=(
+                self.sm.snapshot.fail_streak if event in ("offline", "repeat") else 0
+            ),
             reason=self.sm.snapshot.last_error,
+            duration=self._offline_duration_seconds(),
         )
         notifiers = self._build_notifiers()
         if not notifiers:
@@ -768,9 +1047,16 @@ class QQWatchdogPlugin(Star):
             }
         )
         if not result.ok:
-            # FR-5.3：全部失败 → 落盘未送达告警，供 P1 补发。
+            # FR-5.3：全部失败 → 落盘未送达告警，等待定期重试 / 恢复补发 / /wd_resend。
             self.store.add_undelivered(
-                {"event": event, "title": title, "text": body, "ts": time.time()}
+                {
+                    "event": event,
+                    "title": title,
+                    "text": body,
+                    "ts": time.time(),
+                    "attempts": 0,
+                    "last_try_ts": 0.0,
+                }
             )
             self.logger.error("所有渠道均发送失败，告警已本地记录")
         else:
@@ -805,6 +1091,7 @@ class QQWatchdogPlugin(Star):
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", self._locale(event)))
             return
+        locale = self._locale(event)
         s = self.sm.snapshot
         ch_text = self._channels_health_text()
         last_probe = (
@@ -822,10 +1109,21 @@ class QQWatchdogPlugin(Star):
             if s.muted_until > time.time()
             else "—"
         )
+        days = self.store.get_stats().get("days")
+        today = days.get(_day_key(time.time())) if isinstance(days, dict) else None
+        today_offline = (
+            int(today.get("offline_count", 0)) if isinstance(today, dict) else 0
+        )
+        today_offline_time = (
+            format_duration(float(today.get("offline_seconds", 0.0) or 0.0), locale)
+            if today_offline
+            else "—"
+        )
+        undelivered = len(self.store.pending_undelivered())
         yield event.plain_result(
             t(
                 "cmd_status",
-                self._locale(event),
+                locale,
                 enabled=self._cfg("enabled", True),
                 target=self.probe.platform_id,
                 state=self.sm.state.value,
@@ -833,6 +1131,9 @@ class QQWatchdogPlugin(Star):
                 ok=s.ok_streak,
                 last_probe=last_probe,
                 last_alert=last_alert,
+                today_offline=today_offline,
+                today_offline_time=today_offline_time,
+                undelivered=undelivered,
                 muted_until=muted,
                 channels=ch_text,
                 fp=self._fingerprint_short() + ("…" if self._secret_fp else ""),
@@ -1022,6 +1323,138 @@ class QQWatchdogPlugin(Star):
         key = "cmd_code_match" if digest == self._secret_fp else "cmd_code_mismatch"
         yield event.plain_result(t(key, locale, fp=short, stored=self._secret_fp[:8]))
 
+    @filter.command("wd_history")
+    async def cmd_history(self, event: AstrMessageEvent, count: int = 10) -> None:
+        """查看最近掉线/恢复事件（默认 10 条，最多 20 条，最新在前）。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", self._locale(event)))
+            return
+        locale = self._locale(event)
+        try:
+            n = max(1, min(int(count or 10), 20))
+        except (TypeError, ValueError):
+            n = 10
+        items = self._history_events(n)
+        if not items:
+            yield event.plain_result(t("cmd_history_empty", locale))
+            return
+        lines: list[str] = []
+        for item in items:
+            ts = float(item.get("ts", 0.0) or 0.0)
+            when = datetime.fromtimestamp(ts).strftime("%m-%d %H:%M:%S") if ts else "—"
+            state_raw = str(item.get("state", ""))
+            state_label = t(f"state_{state_raw.lower()}", locale) or state_raw
+            dur_raw = item.get("duration")
+            extra = ""
+            if isinstance(dur_raw, (int, float)) and dur_raw > 0:
+                extra = t(
+                    "cmd_history_duration",
+                    locale,
+                    duration=format_duration(dur_raw, locale),
+                )
+            lines.append(
+                t(
+                    "cmd_history_line",
+                    locale,
+                    time=when,
+                    state=state_label,
+                    duration=extra,
+                    method=probe_method_label(str(item.get("method", "")), locale),
+                    reason=str(item.get("reason", "") or "—"),
+                )
+            )
+        yield event.plain_result(
+            t("cmd_history_header", locale, n=n) + "\n".join(lines)
+        )
+
+    @filter.command("wd_stats")
+    async def cmd_stats(self, event: AstrMessageEvent) -> None:
+        """查看今日 / 近 7 天掉线统计。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", self._locale(event)))
+            return
+        locale = self._locale(event)
+        stats = self.store.get_stats()
+        days = stats.get("days") if isinstance(stats.get("days"), dict) else {}
+        now = time.time()
+        today = _sum_days(days, [_day_key(now)])
+        week = _sum_days(days, [_day_key(now - i * 86400) for i in range(7)])
+        avg = (
+            week["recover_sum_seconds"] / week["recover_count"]
+            if week["recover_count"]
+            else 0.0
+        )
+        card = (
+            t("cmd_stats_header", locale)
+            + t(
+                "cmd_stats_today",
+                locale,
+                offline=today["offline_count"],
+                offline_time=(
+                    format_duration(today["offline_seconds"], locale)
+                    if today["offline_seconds"] > 0
+                    else "—"
+                ),
+            )
+            + t(
+                "cmd_stats_week",
+                locale,
+                offline=week["offline_count"],
+                offline_time=(
+                    format_duration(week["offline_seconds"], locale)
+                    if week["offline_seconds"] > 0
+                    else "—"
+                ),
+                max_offline=(
+                    format_duration(week["max_offline_seconds"], locale)
+                    if week["max_offline_seconds"] > 0
+                    else "—"
+                ),
+                avg_recover=(
+                    format_duration(avg, locale) if week["recover_count"] else "—"
+                ),
+            )
+            + t(
+                "cmd_stats_last_offline",
+                locale,
+                ts=_fmt_ts(stats.get("last_offline_ts")),
+            )
+            + t(
+                "cmd_stats_last_recover",
+                locale,
+                ts=_fmt_ts(stats.get("last_recover_ts")),
+            )
+        )
+        yield event.plain_result(card)
+
+    @filter.command("wd_resend")
+    async def cmd_resend(self, event: AstrMessageEvent) -> None:
+        """手动补发未送达告警队列。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", self._locale(event)))
+            return
+        locale = self._locale(event)
+        pending = self.store.pending_undelivered()
+        if not pending:
+            yield event.plain_result(t("cmd_resend_none", locale))
+            return
+        if not self._build_notifiers():
+            yield event.plain_result(
+                t("cmd_resend_no_channel", locale, pending=len(pending))
+            )
+            return
+        res = await self._flush_undelivered(force=True)
+        yield event.plain_result(
+            t(
+                "cmd_resend_result",
+                locale,
+                delivered=res["delivered"],
+                failed=res["failed"],
+                expired=res["expired"],
+                pending=res["pending"],
+            )
+        )
+
     @filter.command("wd_on")
     async def cmd_on(self, event: AstrMessageEvent) -> None:
         """启用监控。"""
@@ -1045,7 +1478,7 @@ class QQWatchdogPlugin(Star):
         """列出命令。"""
         yield event.plain_result(
             "/wd_status /wd_probe /wd_bind <渠道> /wd_test [渠道] /wd_mute <分钟> "
-            "/wd_code <值> /wd_on /wd_off /wd_help"
+            "/wd_resend /wd_history [条数] /wd_stats /wd_code <值> /wd_on /wd_off /wd_help"
         )
 
     # ------------------------------------------------------------------

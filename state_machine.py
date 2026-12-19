@@ -46,6 +46,8 @@ class StateSnapshot:
     suppressed_count: int = 0
     # 临时静默截止时间（/wd_mute），0 表示未静默
     muted_until: float = 0.0
+    # 本次离线开始时间戳（进入 OFFLINE 时记录，确认恢复后清零），用于统计与持续离线提醒
+    offline_since: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -59,6 +61,7 @@ class StateSnapshot:
             "alert_count": self.alert_count,
             "suppressed_count": self.suppressed_count,
             "muted_until": self.muted_until,
+            "offline_since": self.offline_since,
         }
 
     @classmethod

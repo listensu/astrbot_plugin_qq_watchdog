@@ -11,12 +11,14 @@
 | 机器人掉线后第一时间知道 | 三种探活方式自动降级：平台实例 `get_status` → 协议端 HTTP `/get_status` → 消息心跳；连续失败 3 次才判掉线 |
 | 别被一次网络抖动吵醒 | 状态机防抖（ONLINE→SUSPECT→OFFLINE→RECOVERING→ONLINE）+ 告警冷却 600s + 静默时段 + `/wd_mute` |
 | 挂了之后确实能收到通知 | 邮件 / Webhook / 平台会话三渠道，按序降级或并行广播，单渠道失败自动重试并切下一个 |
-| 通知渠道自己也挂了 | 全渠道失败时告警落盘到 `state.json` 的未送达队列，不会丢事件 |
+| 通知渠道自己也挂了 | 全渠道失败时告警落盘到 `state.json` 的未送达队列，按间隔自动退避重试（最长 24 小时），恢复后优先补发，也可 `/wd_resend` 手动补发，不会丢事件 |
+| 掉线拖很久也不忘提醒 | 配置 `repeat_alert_interval`（默认 0 关闭）：持续离线时每隔该时长再发一次提醒，附已持续离线时长；静默期不补提醒 |
 | 恢复了也告诉我一声 | 连续 2 次成功判恢复，走同一分发器发恢复通知 |
 | 排查「到底是不是真挂了」 | `/wd_probe` 立即跑一次真实探活，输出判定方式、耗时、失败原因、状态机状态与渠道健康 |
+| 想回看掉了多少次、每次多久 | `/wd_history [条数]` 看最近掉线/恢复事件；`/wd_stats` 看今日与近 7 天掉线次数、累计/最长离线、平均恢复耗时；`/wd_status` 显示今日掉线与未送达条数 |
 | 多机器人实例别认错 | `watch_target` 可填适配器类型名或实例 ID，插件自动解析到实际实例；用 `/wd_probe` 核对 |
 | 配置时不想编辑 JSON | 扁平字段 + 条件显示：打开渠道开关才展开它的参数，授权码字段掩码 |
-| 留下可审计的记录 | `state.json` 存状态快照、最近 100 条事件、未送达告警；会话绑定走官方 KV 存储 |
+| 留下可审计的记录 | `state.json` 存状态快照、最近 100 条事件、未送达队列、按天统计；会话绑定走官方 KV 存储 |
 | 确认自己填的授权码对不对 | 用户输入的值按 MD5 存放为指纹，`/wd_code <值>` 比对，只显示摘要前 8 位、不回显也不落盘原值 |
 
 > **第一次用？** 装好插件后只需两件事：确认 `watch_target`（一般保持默认 `aiocqhttp` 即可，多实例环境用 `/wd_probe` 核对解析出的实例 ID），再在 WebUI 里打开一个告警渠道并填好参数（推荐邮件，三步就能配好）。然后 `/wd_test email` 验证送达、`/wd_status` 看当前状态。其余阈值都有可用默认值，不需要额外改。
@@ -71,7 +73,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 │   ├── platform.py            #   context.send_message（UMO 会话）
 │   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
 │   └── webhook.py             #   通用 Webhook（httpx POST JSON）
-└── tests/                    # 53 条单测
+└── tests/                    # 71 条单测
 ```
 
 网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
@@ -108,6 +110,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 | `offline_threshold` | 3 | 连续失败多少次判掉线（防抖） |
 | `online_threshold` | 2 | 连续成功多少次判恢复 |
 | `alert_cooldown` | 600s | 告警后这段时间内重复失败只记录、不重复打扰 |
+| `repeat_alert_interval` | 0（关） | 持续离线提醒间隔；大于 0 时 OFFLINE 期间每隔该秒数发一次带已离线时长的提醒 |
 | `heartbeat_timeout` | 120s | 没收到被监控端消息超过此时长视为可疑；0 = 禁用 |
 | `probe_timeout` | 5s | 单次网络请求最长等待 |
 | `quiet_hours` | 空 | 如 `23:00-07:00`；`quiet_urgent_exception=true` 时掉线告警视为紧急仍发送 |
@@ -139,6 +142,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | `probe_interval` / `probe_timeout` | 30 / 5 | 探活周期、单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳兜底超时（秒） |
+| `repeat_alert_interval` / `undelivered_retry_interval` | 0 / 300 | 持续离线提醒间隔（0=关闭）；未送达告警自动补发的退避基础间隔（0=不自动，仍可 `/wd_resend`） |
 | `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选 |
 
 ### 告警与高级
@@ -146,7 +150,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
 | `quiet_hours` / `quiet_urgent_exception` | 空 / `true` | 静默时段；掉线告警是否作为紧急例外 |
-| `alert_template` / `recover_template` | 内置模板 | 占位符 `{event} {target} {time} {reason} {failures} {action}` |
+| `alert_template` / `recover_template` | 内置模板 | 占位符 `{event} {target} {time} {reason} {failures} {action} {duration}`；持续离线提醒沿用 `alert_template` |
 | `admins_only` | `true` | 命令仅管理员可用 |
 
 > `_conf_schema.json` 除官方通用字段外还用了 `condition`、`placeholder`、顶层 `min`/`max`、普通项 `collapsed`，这些已用 v4.30.5 WebUI 源码核实支持，但官方文档未列，跨版本升级时需复核。
@@ -188,11 +192,14 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 
 | 指令 | 描述 |
 | --- | --- |
-| `/wd_status` | 查看被监控端状态、连续失败/成功数、最近探活/告警、渠道健康度 |
+| `/wd_status` | 查看被监控端状态、连续失败/成功数、最近探活/告警、今日掉线与离线时长、未送达条数、渠道健康度 |
 | `/wd_probe` | 立即跑一次真实探活并输出结果（纯诊断，不改状态/不告警） |
 | `/wd_bind <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
 | `/wd_test [渠道]` | 向指定或全部启用渠道发测试告警 |
 | `/wd_mute <分钟>` | 临时静默 N 分钟（0 取消） |
+| `/wd_resend` | 立即补发未送达告警队列（不受退避间隔限制） |
+| `/wd_history [条数]` | 查看最近掉线/恢复事件（默认 10，最多 20，最新在前） |
+| `/wd_stats` | 查看今日 / 近 7 天掉线次数、累计/最长离线、平均恢复耗时 |
 | `/wd_code <值>` | 把输入值按 MD5 与已存指纹比对（未存过时记录摘要），不回显原值 |
 | `/wd_on` / `/wd_off` | 快速启用 / 停用监控 |
 | `/wd_help` | 命令帮助 |
@@ -203,11 +210,17 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 
 **`/wd_code` 怎么工作**：把用户输入的值算成 32 位小写 MD5 摘要。插件启动时会把当前配置里的邮箱授权码按 MD5 生成指纹，只把**摘要**写入官方 KV（key `watchdog.secret_fingerprint`，KV 不可用时回退 `state.json`）。此后 `/wd_code <值>` 把输入的摘要与已存指纹比对，回复「匹配 / 不匹配」并只给出摘要前 8 位；若尚未记录指纹，则直接把该摘要存入。命令**绝不回显输入原值，也不把原值写入 KV、状态文件、事件日志或日志**；`/wd_status` 里的「授权码指纹」同样只显示前 8 位。MD5 在这里只作比对指纹，不参与 SMTP 认证——授权码原值仍由框架配置提供给发信链路，因此不影响邮件发送。
 
+**`/wd_history` 与 `/wd_stats` 怎么算**：事件日志只记状态切换（掉线/恢复，最新在前）与告警结果，`/wd_history` 列出最近的切换事件（恢复事件附带本次离线时长）。进入 OFFLINE 时按本地日期记一次掉线并记下离线起点；确认恢复时累计本次离线时长、最长单次与恢复次数，`/wd_stats` 汇总今日与近 7 天的掉线次数、累计离线、最长单次与平均恢复耗时，`/wd_status` 显示今日掉线次数与未送达条数。
+
+**未送达队列与 `/wd_resend`**：全渠道失败的告警落盘时带重试次数与上次尝试时间（`attempts` / `last_try_ts`）。探活周期按 `undelivered_retry_interval`（默认 300s）为基础做 2 倍指数退避自动重试，超过 24 小时丢弃；确认恢复时立即补发一次；`/wd_resend` 手动立即补发（不受退避间隔限制）。间隔设为 0 时关闭自动重试，但恢复补发与手动补发仍可用。
+
+**持续离线怎么提醒**：`repeat_alert_interval` 默认 0（只发首次掉线告警）。设为正数后，持续 OFFLINE 期间每隔该时长再发一条「持续离线提醒」，正文附带已持续离线时长与连续失败次数；静默时段或 `/wd_mute` 生效时不发；恢复后自动重新计时。
+
 ## 📂 数据文件
 
 ```
 data/plugin_data/astrbot_plugin_qq_watchdog/
-└── state.json      # 状态机快照、最近 100 条事件、未送达告警、旧版 UMO 绑定
+└── state.json      # 状态机快照、最近 100 条事件、未送达队列、按天统计、旧版 UMO 绑定
 ```
 
 会话绑定等小型键值优先走**官方 KV 存储**（`Star` 继承的 `PluginKVStoreMixin`，key `watchdog.bindings`），首次启动自动迁移旧 `state.json` 中的绑定。输入值的 MD5 指纹存于同一 KV 的 `watchdog.secret_fingerprint`（回退时写 `state.json` 的 `secret_fingerprint`），**只存 32 位摘要、不存原值**。数据存储始终位于 `StarTools.get_data_dir(self.name)` 返回的插件数据目录，**不写插件自身目录**，升级/重装不会覆盖。删掉 `state.json` 等于「忘掉历史状态」，不影响监控继续运行。
@@ -216,12 +229,12 @@ data/plugin_data/astrbot_plugin_qq_watchdog/
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q     # 53 passed
+python -m pytest tests/ -q     # 71 passed
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
 ## ❓ 常见问题
 
@@ -247,6 +260,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 新增持续离线提醒 `repeat_alert_interval`（默认 0 关闭，按间隔重发并附已持续离线时长）；未送达告警自动退避补发（恢复优先 + `/wd_resend` 手动补发）；新增 `/wd_history`、`/wd_stats` 与 `/wd_status` 今日掉线/未送达条数；修复 `offline_threshold` / `online_threshold` / `alert_cooldown` 未接入状态机的问题（归入本版预存，版号不变）。
 - 平台实例解析提示降噪：后台探活与消息心跳不再每轮重复打印「watch_target 已解析到平台实例」日志，仅在首次解析或目标实例变化时提示一次（归入本版预存，版号不变）。
 - 按 AstrBot 官方开发/存储/配置/i18n/发布规范逐条对齐：持久化只用 `data/plugin_data/<plugin_name>/` 与官方 KV，网络请求全异步，配置项支持官方 i18n，插件专属 logger，`support_platforms` 使用官方适配器 ID，`version` 为不带 `v` 前缀的语义化版本。
 - 补充官方 KV 绑定存储与 `unique_session` 快照检测、插件 logo、WebUI 配置文案翻译。

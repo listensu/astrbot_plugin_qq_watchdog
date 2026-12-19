@@ -97,6 +97,14 @@
       "description": "Alert cooldown (seconds)",
       "hint": "Repeated failures within this window are logged but not re-sent. Default 600s (10 min)."
     },
+    "repeat_alert_interval": {
+      "description": "Ongoing offline reminder interval (seconds)",
+      "hint": "While the target stays offline, re-send a reminder every this many seconds (including offline duration); 0 disables reminders."
+    },
+    "undelivered_retry_interval": {
+      "description": "Undelivered alert retry interval (seconds)",
+      "hint": "Alerts that fail on all channels are saved and retried with exponential backoff based on this interval (up to 24 hours); 0 disables automatic retries (manual /wd_resend still works)."
+    },
     "heartbeat_timeout": {
       "description": "Heartbeat fallback timeout (seconds)",
       "hint": "No message from the monitored adapter for this long is treated as suspect; 0 disables."

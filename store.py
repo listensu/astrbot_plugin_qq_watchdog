@@ -122,6 +122,22 @@ class WatchStore:
         data["undelivered"] = []
         self.save(data)
 
+    def set_undelivered(self, items: list[dict[str, Any]]) -> None:
+        """整体写回未送达告警队列（补发后保留仍失败的条目）。"""
+        data = self.load()
+        data["undelivered"] = list(items)[-MAX_EVENTS:]
+        self.save(data)
+
+    def get_stats(self) -> dict[str, Any]:
+        """读取按天聚合的掉线/恢复统计（供 /wd_stats）。"""
+        stats = self.load().get("stats")
+        return stats if isinstance(stats, dict) else {}
+
+    def set_stats(self, stats: dict[str, Any]) -> None:
+        data = self.load()
+        data["stats"] = stats if isinstance(stats, dict) else {}
+        self.save(data)
+
     @staticmethod
     def _empty() -> dict[str, Any]:
         return {
@@ -129,5 +145,6 @@ class WatchStore:
             "bindings": {},
             "events": [],
             "undelivered": [],
+            "stats": {},
             "secret_fingerprint": "",
         }
