@@ -73,7 +73,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 │   ├── platform.py            #   context.send_message（UMO 会话）
 │   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
 │   └── webhook.py             #   通用 Webhook（httpx POST JSON）
-└── tests/                    # 71 条单测
+└── tests/                    # 73 条单测
 ```
 
 网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
@@ -190,19 +190,22 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 
 默认仅管理员可用（`admins_only=true`）。
 
-| 指令 | 描述 |
+| 指令（英文 / 中文） | 描述 |
 | --- | --- |
-| `/wd_status` | 查看被监控端状态、连续失败/成功数、最近探活/告警、今日掉线与离线时长、未送达条数、渠道健康度 |
-| `/wd_probe` | 立即跑一次真实探活并输出结果（纯诊断，不改状态/不告警） |
-| `/wd_bind <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
-| `/wd_test [渠道]` | 向指定或全部启用渠道发测试告警 |
-| `/wd_mute <分钟>` | 临时静默 N 分钟（0 取消） |
-| `/wd_resend` | 立即补发未送达告警队列（不受退避间隔限制） |
-| `/wd_history [条数]` | 查看最近掉线/恢复事件（默认 10，最多 20，最新在前） |
-| `/wd_stats` | 查看今日 / 近 7 天掉线次数、累计/最长离线、平均恢复耗时 |
-| `/wd_code <值>` | 把输入值按 MD5 与已存指纹比对（未存过时记录摘要），不回显原值 |
-| `/wd_on` / `/wd_off` | 快速启用 / 停用监控 |
-| `/wd_help` | 命令帮助 |
+| `/wd_status` / `/看门狗状态` | 查看被监控端状态、连续失败/成功数、最近探活/告警、今日掉线与离线时长、未送达条数、渠道健康度 |
+| `/wd_probe` / `/看门狗探测` | 立即跑一次真实探活并输出结果（纯诊断，不改状态/不告警） |
+| `/wd_bind <渠道>` / `/看门狗绑定 <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
+| `/wd_test [渠道]` / `/看门狗测试 [渠道]` | 向指定或全部启用渠道发测试告警 |
+| `/wd_mute <分钟>` / `/看门狗静默 <分钟>` | 临时静默 N 分钟（0 取消） |
+| `/wd_resend` / `/看门狗补发` | 立即补发未送达告警队列（不受退避间隔限制） |
+| `/wd_history [条数]` / `/看门狗历史 [条数]` | 查看最近掉线/恢复事件（默认 10，最多 20，最新在前） |
+| `/wd_stats` / `/看门狗统计` | 查看今日 / 近 7 天掉线次数、累计/最长离线、平均恢复耗时 |
+| `/wd_code <值>` / `/看门狗指纹 <值>` | 把输入值按 MD5 与已存指纹比对（未存过时记录摘要），不回显原值 |
+| `/wd_on` / `/看门狗开启` | 快速启用监控 |
+| `/wd_off` / `/看门狗关闭` | 快速停用监控 |
+| `/wd_help` / `/看门狗帮助` | 命令帮助 |
+
+中文命令与英文命令等价（`@filter.command(..., alias={...})` 注册到同一处理器，管理员校验不变）。
 
 `/wd_test` 的渠道名支持 `email` / `mail` / `webhook` / `platform` 及中文别名。
 
@@ -229,12 +232,12 @@ data/plugin_data/astrbot_plugin_qq_watchdog/
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q     # 71 passed
+python -m pytest tests/ -q     # 73 passed
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
 ## ❓ 常见问题
 
@@ -260,6 +263,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 新增中文命令别名：`/看门狗状态` `/看门狗探测` `/看门狗绑定` `/看门狗测试` `/看门狗静默` `/看门狗补发` `/看门狗历史` `/看门狗统计` `/看门狗指纹` `/看门狗开启` `/看门狗关闭` `/看门狗帮助`（与 `/wd_*` 等价，`/wd_help` 同步列出；归入本版预存，版号不变）。
 - 新增持续离线提醒 `repeat_alert_interval`（默认 0 关闭，按间隔重发并附已持续离线时长）；未送达告警自动退避补发（恢复优先 + `/wd_resend` 手动补发）；新增 `/wd_history`、`/wd_stats` 与 `/wd_status` 今日掉线/未送达条数；修复 `offline_threshold` / `online_threshold` / `alert_cooldown` 未接入状态机的问题（归入本版预存，版号不变）。
 - 平台实例解析提示降噪：后台探活与消息心跳不再每轮重复打印「watch_target 已解析到平台实例」日志，仅在首次解析或目标实例变化时提示一次（归入本版预存，版号不变）。
 - 按 AstrBot 官方开发/存储/配置/i18n/发布规范逐条对齐：持久化只用 `data/plugin_data/<plugin_name>/` 与官方 KV，网络请求全异步，配置项支持官方 i18n，插件专属 logger，`support_platforms` 使用官方适配器 ID，`version` 为不带 `v` 前缀的语义化版本。

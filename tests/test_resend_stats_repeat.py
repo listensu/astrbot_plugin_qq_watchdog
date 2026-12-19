@@ -444,5 +444,12 @@ def test_format_duration() -> None:
 def test_wd_help_lists_new_commands(tmp_path, monkeypatch) -> None:
     p = make_plugin(tmp_path, monkeypatch)
     text = "\n".join(run_cmd(p, "cmd_help"))
-    for cmd in ("/wd_resend", "/wd_history", "/wd_stats"):
+    for cmd in (
+        "/wd_resend",
+        "/wd_history",
+        "/wd_stats",
+        "/看门狗状态",
+        "/看门狗统计",
+        "/看门狗帮助",
+    ):
         assert cmd in text

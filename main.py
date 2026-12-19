@@ -39,6 +39,22 @@ _KV_SECRET_FP_KEY = "watchdog.secret_fingerprint"
 # 未送达告警队列最长保留时长（秒）：超过后不再补发。
 _UNDELIVERED_TTL = 24 * 3600
 
+# 中文命令别名（与英文 /wd_* 一一对应，均走同一处理器与管理员校验）。
+COMMAND_ALIASES: dict[str, set[str]] = {
+    "wd_status": {"看门狗状态"},
+    "wd_probe": {"看门狗探测"},
+    "wd_bind": {"看门狗绑定"},
+    "wd_test": {"看门狗测试"},
+    "wd_mute": {"看门狗静默"},
+    "wd_resend": {"看门狗补发"},
+    "wd_history": {"看门狗历史"},
+    "wd_stats": {"看门狗统计"},
+    "wd_code": {"看门狗指纹"},
+    "wd_on": {"看门狗开启"},
+    "wd_off": {"看门狗关闭"},
+    "wd_help": {"看门狗帮助"},
+}
+
 
 def md5_fingerprint(value: str) -> str:
     """把用户输入的值算成 32 位小写 MD5 摘要；空值返回空串。
@@ -1085,7 +1101,7 @@ class QQWatchdogPlugin(Star):
         except Exception:  # noqa: BLE001
             return False
 
-    @filter.command("wd_status")
+    @filter.command("wd_status", alias=COMMAND_ALIASES["wd_status"])
     async def cmd_status(self, event: AstrMessageEvent) -> None:
         """查看被监控端状态、渠道健康度与最近告警。"""
         if not self._check_admin(event):
@@ -1140,7 +1156,7 @@ class QQWatchdogPlugin(Star):
             )
         )
 
-    @filter.command("wd_probe")
+    @filter.command("wd_probe", alias=COMMAND_ALIASES["wd_probe"])
     async def cmd_probe(self, event: AstrMessageEvent) -> None:
         """立即执行一次真实探活并输出结果。
 
@@ -1182,7 +1198,7 @@ class QQWatchdogPlugin(Star):
             )
         )
 
-    @filter.command("wd_bind")
+    @filter.command("wd_bind", alias=COMMAND_ALIASES["wd_bind"])
     async def cmd_bind(self, event: AstrMessageEvent, channel: str = "") -> None:
         """把当前会话 UMO 绑定为某渠道的告警目标。"""
         if not self._check_admin(event):
@@ -1230,7 +1246,7 @@ class QQWatchdogPlugin(Star):
             self.logger.warning("写回 umo 到配置失败: %s", exc)
         yield event.plain_result(t("cmd_bind_ok", self._locale(event), channel=channel))
 
-    @filter.command("wd_test")
+    @filter.command("wd_test", alias=COMMAND_ALIASES["wd_test"])
     async def cmd_test(self, event: AstrMessageEvent, channel: str = "") -> None:
         """向指定渠道（或全部）发送测试告警。"""
         if not self._check_admin(event):
@@ -1277,7 +1293,7 @@ class QQWatchdogPlugin(Star):
             msg = t("all_channels_failed", self._locale(event))
         yield event.plain_result(t("cmd_test_result", self._locale(event), result=msg))
 
-    @filter.command("wd_mute")
+    @filter.command("wd_mute", alias=COMMAND_ALIASES["wd_mute"])
     async def cmd_mute(self, event: AstrMessageEvent, minutes: int = 0) -> None:
         """临时静默 N 分钟（0 表示取消静默）。"""
         if not self._check_admin(event):
@@ -1297,7 +1313,7 @@ class QQWatchdogPlugin(Star):
             else "已取消静默。"
         )
 
-    @filter.command("wd_code")
+    @filter.command("wd_code", alias=COMMAND_ALIASES["wd_code"])
     async def cmd_code(self, event: AstrMessageEvent, value: str = "") -> None:
         """把用户输入的值按 MD5 与已存指纹比对；尚无指纹时记录摘要。
 
@@ -1323,7 +1339,7 @@ class QQWatchdogPlugin(Star):
         key = "cmd_code_match" if digest == self._secret_fp else "cmd_code_mismatch"
         yield event.plain_result(t(key, locale, fp=short, stored=self._secret_fp[:8]))
 
-    @filter.command("wd_history")
+    @filter.command("wd_history", alias=COMMAND_ALIASES["wd_history"])
     async def cmd_history(self, event: AstrMessageEvent, count: int = 10) -> None:
         """查看最近掉线/恢复事件（默认 10 条，最多 20 条，最新在前）。"""
         if not self._check_admin(event):
@@ -1367,7 +1383,7 @@ class QQWatchdogPlugin(Star):
             t("cmd_history_header", locale, n=n) + "\n".join(lines)
         )
 
-    @filter.command("wd_stats")
+    @filter.command("wd_stats", alias=COMMAND_ALIASES["wd_stats"])
     async def cmd_stats(self, event: AstrMessageEvent) -> None:
         """查看今日 / 近 7 天掉线统计。"""
         if not self._check_admin(event):
@@ -1427,7 +1443,7 @@ class QQWatchdogPlugin(Star):
         )
         yield event.plain_result(card)
 
-    @filter.command("wd_resend")
+    @filter.command("wd_resend", alias=COMMAND_ALIASES["wd_resend"])
     async def cmd_resend(self, event: AstrMessageEvent) -> None:
         """手动补发未送达告警队列。"""
         if not self._check_admin(event):
@@ -1455,7 +1471,7 @@ class QQWatchdogPlugin(Star):
             )
         )
 
-    @filter.command("wd_on")
+    @filter.command("wd_on", alias=COMMAND_ALIASES["wd_on"])
     async def cmd_on(self, event: AstrMessageEvent) -> None:
         """启用监控。"""
         if not self._check_admin(event):
@@ -1464,7 +1480,7 @@ class QQWatchdogPlugin(Star):
         self._set_cfg("enabled", True)
         yield event.plain_result(t("cmd_on_ok", self._locale(event)))
 
-    @filter.command("wd_off")
+    @filter.command("wd_off", alias=COMMAND_ALIASES["wd_off"])
     async def cmd_off(self, event: AstrMessageEvent) -> None:
         """停用监控。"""
         if not self._check_admin(event):
@@ -1473,12 +1489,15 @@ class QQWatchdogPlugin(Star):
         self._set_cfg("enabled", False)
         yield event.plain_result(t("cmd_off_ok", self._locale(event)))
 
-    @filter.command("wd_help")
+    @filter.command("wd_help", alias=COMMAND_ALIASES["wd_help"])
     async def cmd_help(self, event: AstrMessageEvent) -> None:
         """列出命令。"""
         yield event.plain_result(
             "/wd_status /wd_probe /wd_bind <渠道> /wd_test [渠道] /wd_mute <分钟> "
-            "/wd_resend /wd_history [条数] /wd_stats /wd_code <值> /wd_on /wd_off /wd_help"
+            "/wd_resend /wd_history [条数] /wd_stats /wd_code <值> /wd_on /wd_off /wd_help\n"
+            "中文命令：/看门狗状态 /看门狗探测 /看门狗绑定 <渠道> /看门狗测试 [渠道] "
+            "/看门狗静默 <分钟> /看门狗补发 /看门狗历史 [条数] /看门狗统计 "
+            "/看门狗指纹 <值> /看门狗开启 /看门狗关闭 /看门狗帮助"
         )
 
     # ------------------------------------------------------------------
