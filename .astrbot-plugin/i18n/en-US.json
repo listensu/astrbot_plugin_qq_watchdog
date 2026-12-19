@@ -51,8 +51,16 @@
     },
     "webhook_type": {
       "description": "  └ Webhook type",
-      "hint": "generic posts a title/text JSON (optional Bearer); wecom/dingtalk/feishu use their group-bot formats and sign automatically when a secret is set.",
-      "labels": ["Generic JSON", "WeCom bot", "DingTalk bot", "Feishu bot"]
+      "hint": "generic posts a title/text JSON (optional Bearer); wecom/dingtalk/feishu use their group-bot formats (signed automatically with a secret); bark/pushplus/serverchan are personal push presets.",
+      "labels": [
+        "Generic JSON",
+        "WeCom bot",
+        "DingTalk bot",
+        "Feishu bot",
+        "Bark",
+        "PushPlus",
+        "ServerChan"
+      ]
     },
     "platform_enable": {
       "description": "3. Platform session channel: enable",
@@ -85,6 +93,18 @@
     "channel_breaker_cooldown": {
       "description": "Channel breaker cooldown (seconds)",
       "hint": "Skip the tripped channel for this many seconds, then allow one probe attempt (success resets, failure trips again)."
+    },
+    "escalate_after": {
+      "description": "Unacknowledged escalation delay (seconds)",
+      "hint": "Send one escalation notice if the outage persists unacknowledged beyond this many seconds; 0 disables."
+    },
+    "escalate_channels": {
+      "description": "Escalation channels",
+      "hint": "Channels used for escalation notices; leave empty to use all enabled channels."
+    },
+    "aggregate_alerts": {
+      "description": "Aggregate simultaneous multi-target alerts",
+      "hint": "Merge 2+ targets going offline/recovering in the same probe cycle into one summary alert."
     },
     "watch_target": {
       "description": "Monitored adapter (type or instance ID)",
@@ -134,6 +154,18 @@
       "description": "Adapter HTTP /get_status URL",
       "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only."
     },
+    "check_login_info": {
+      "description": "Verify account login via get_login_info",
+      "hint": "Calls OneBot get_login_info on the same base URL as http_status_url; failure to get a logged-in account counts as abnormal."
+    },
+    "watch_groups": {
+      "description": "Group IDs to monitor for activity (optional)",
+      "hint": "Group IDs to watch; combined with group idle timeout; leave empty to disable."
+    },
+    "group_idle_timeout": {
+      "description": "Group idle timeout (seconds)",
+      "hint": "A watched group with no new message for this many seconds makes the probe fail; 0 disables."
+    },
     "quiet_hours": {
       "description": "Quiet hours",
       "hint": "e.g. 23:00-07:00, no alerts during this window; empty disables."
@@ -141,6 +173,23 @@
     "quiet_urgent_exception": {
       "description": "Allow urgent alerts during quiet hours",
       "hint": "Outage alerts are urgent and still sent during quiet hours."
+    },
+    "quiet_weekdays": {
+      "description": "Weekdays when quiet hours apply",
+      "hint": "Quiet hours only apply on these weekdays; leave empty for every day.",
+      "labels": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ]
+    },
+    "quiet_dates": {
+      "description": "All-day quiet dates (holidays)",
+      "hint": "Full-day quiet on these dates (MM-DD or YYYY-MM-DD, e.g. 12-25, 2027-01-01); leave empty to disable."
     },
     "alert_template": {
       "description": "Outage alert template",

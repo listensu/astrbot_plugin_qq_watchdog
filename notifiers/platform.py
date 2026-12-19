@@ -41,6 +41,12 @@ class PlatformNotifier(BaseNotifier):
         self.platform_name = platform_name
         self.umo = (umo or "").strip()
         self.timeout = max(0.1, float(timeout))
+        # 告警附加按钮行（由 main 在发送前按告警事件设置）；None=纯文本。
+        self.alert_button_row: dict | None = None
+
+    def set_alert_button_row(self, row: dict | None) -> None:
+        """设置随本条告警附带的按钮行（仅支持按钮的平台生效）。"""
+        self.alert_button_row = row
 
     async def send(self, title: str, text: str) -> bool:
         if not self.umo:
@@ -51,6 +57,39 @@ class PlatformNotifier(BaseNotifier):
             from astrbot.api.event import MessageChain
 
             chain = MessageChain().message(f"{title}\n{text}")
+            row = self.alert_button_row
+            if row and self.platform_name == "qq_official":
+                # 仅对支持回调按钮的平台追加按钮行；失败退回纯文本。
+                try:
+                    import astrbot.api.message_components as Comp
+
+                    buttons = []
+                    for spec in row.get("buttons", []):
+                        style = getattr(
+                            Comp.Button.Style,
+                            str(spec.get("style", "default")).upper(),
+                            Comp.Button.Style.DEFAULT,
+                        )
+                        buttons.append(
+                            Comp.Button(
+                                id=str(spec.get("id", "")),
+                                label=str(spec.get("label", "OK")),
+                                action=Comp.Button.CallbackAction(
+                                    data=spec.get("data") or {}
+                                ),
+                                style=style,
+                            )
+                        )
+                    if buttons:
+                        chain.chain.append(
+                            Comp.ActionRow(
+                                buttons=buttons,
+                                action_timeout=row.get("action_timeout"),
+                                fallback_text=row.get("fallback_text") or None,
+                            )
+                        )
+                except Exception as exc:  # noqa: BLE001 - 按钮失败退回纯文本
+                    logger.warning("[%s] 构建按钮失败，退回纯文本: %s", self.name, exc)
             sent = await asyncio.wait_for(
                 self.context.send_message(self.umo, chain),
                 timeout=self.timeout,

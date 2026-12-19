@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QQ 看门狗 · 状态看板</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --ok: #16a34a;
+    --off: #dc2626;
+    --suspect: #d97706;
+    --recover: #2563eb;
+    --accent: #0ea5e9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 18px; margin: 0; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; }
+  .st-ONLINE { background: var(--ok); }
+  .st-OFFLINE { background: var(--off); }
+  .st-SUSPECT { background: var(--suspect); }
+  .st-RECOVERING { background: var(--recover); }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 13px; }
+  .kv .k { color: var(--muted); flex: 0 0 auto; }
+  .kv .v { text-align: right; word-break: break-all; }
+  .strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .chip { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--muted); }
+  .chip b { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  .err { color: var(--off); }
+  .empty { color: var(--muted); padding: 14px; text-align: center; }
+  .flag { font-size: 11px; color: var(--muted); margin-left: 6px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>QQ 看门狗 · 状态看板</h1>
+    <div class="meta" id="meta">加载中…</div>
+  </header>
+  <div class="strip" id="strip"></div>
+  <section class="grid" id="targets"></section>
+  <h2 style="font-size:15px;margin:18px 0 8px">最近事件</h2>
+  <div id="events"></div>
+  <script>
+    const bridge = window.AstrBotPluginView;
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+    const fmtTime = (ts) => (ts ? new Date(ts * 1000).toLocaleString() : "—");
+    const fmtDur = (sec) => {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      if (h) return h + " 小时 " + m + " 分钟";
+      if (m) return m + " 分钟 " + r + " 秒";
+      return r + " 秒";
+    };
+    function render(d) {
+      $("meta").textContent = "更新于 " + new Date((d.now || Date.now() / 1000) * 1000).toLocaleTimeString()
+        + " · 自动刷新 10s";
+      const chips = [
+        ["监控", d.enabled ? "已启用" : "已停用"],
+        ["目标", (d.targets || []).length],
+        ["未送达", d.undelivered || 0],
+        ["渠道", (d.channels || []).join(", ") || "无"],
+        ["熔断", Object.keys(d.breaker || {}).join(", ") || "无"],
+      ];
+      $("strip").innerHTML = chips.map(([k, v]) =>
+        '<span class="chip">' + esc(k) + '：<b>' + esc(v) + "</b></span>").join("");
+      const cards = (d.targets || []).map((t) => {
+        const flags = [];
+        if (t.acked) flags.push("已确认");
+        if (t.escalated) flags.push("已升级");
+        return '<div class="card"><h2><span>' + esc(t.target) + '</span>'
+          + '<span class="badge st-' + esc(t.state) + '">' + esc(t.state) + "</span></h2>"
+          + '<div class="kv"><span class="k">连续失败 / 成功</span><span class="v">' + esc(t.fail_streak) + " / " + esc(t.ok_streak) + (flags.length ? '<span class="flag">' + esc(flags.join(" · ")) + "</span>" : "") + "</span></div>"
+          + '<div class="kv"><span class="k">最近探活</span><span class="v">' + esc(fmtTime(t.last_probe_ts)) + "</span></div>"
+          + (t.last_error ? '<div class="kv"><span class="k">最后错误</span><span class="v err">' + esc(t.last_error) + "</span></div>" : "")
+          + '<div class="kv"><span class="k">今日掉线</span><span class="v">' + esc(t.today_offline) + " 次 / " + (t.today_offline_seconds > 0 ? esc(fmtDur(t.today_offline_seconds)) : "—") + "</span></div>"
+          + '<div class="kv"><span class="k">近 7 天</span><span class="v">' + esc(t.week_offline) + " 次 / 最长 " + (t.week_max_offline_seconds > 0 ? esc(fmtDur(t.week_max_offline_seconds)) : "—") + "</span></div>"
+          + "</div>";
+      }).join("");
+      $("targets").innerHTML = cards || '<div class="card empty">暂无监控目标</div>';
+      const evs = (d.events || []);
+      if (!evs.length) {
+        $("events").innerHTML = '<div class="card empty">暂无掉线/恢复事件</div>';
+        return;
+      }
+      $("events").innerHTML = "<table><thead><tr><th>时间</th><th>目标</th><th>状态</th><th>方式</th><th>说明</th></tr></thead><tbody>"
+        + evs.map((e) => "<tr><td>" + esc(fmtTime(e.ts)) + "</td><td>" + esc(e.target) + "</td><td>" + esc(e.state) + "</td><td>" + esc(e.method) + "</td><td>" + esc(e.reason || "—") + "</td></tr>").join("")
+        + "</tbody></table>";
+    }
+    async function refresh() {
+      if (!bridge || typeof bridge.apiGet !== "function") {
+        $("meta").textContent = "请从 AstrBot WebUI 打开此视图";
+        return;
+      }
+      try {
+        const data = await bridge.apiGet("dashboard");
+        render(data || {});
+      } catch (err) {
+        $("meta").textContent = "加载失败：" + (err && err.message ? err.message : err);
+      }
+    }
+    if (bridge && typeof bridge.ready === "function") {
+      bridge.ready().then(refresh);
+    } else {
+      refresh();
+    }
+    setInterval(refresh, 10000);
+  </script>
+</body>
+</html>

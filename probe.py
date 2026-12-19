@@ -41,6 +41,10 @@ class PlatformProbe:
         http_status_url: 协议端 HTTP /get_status 完整 URL；为空则跳过方式 2。
         heartbeat_timeout: 心跳超时秒数；>0 启用方式 3。
         timeout: 单次网络调用超时上限秒数。
+        check_login_info: 为 True 时，在基础探活成功后追加 OneBot get_login_info 复核登录态。
+        watch_groups: 需要检测消息活跃度的群号列表。
+        group_idle_timeout: 群超过该秒数无新消息则判失败（<=0 关闭群活跃度检测）。
+        group_last_msg: 群最近消息时间字典（由调用方共享，便于消息事件更新）。
     """
 
     def __init__(
@@ -50,17 +54,33 @@ class PlatformProbe:
         http_status_url: str = "",
         heartbeat_timeout: int = 120,
         timeout: float = DEFAULT_TIMEOUT,
+        check_login_info: bool = False,
+        watch_groups: list[str] | None = None,
+        group_idle_timeout: float = 0.0,
+        group_last_msg: dict[str, float] | None = None,
     ) -> None:
         self.context = context
         self.platform_id = platform_id
         self.http_status_url = (http_status_url or "").strip()
         self.heartbeat_timeout = max(0, int(heartbeat_timeout))
         self.timeout = max(0.1, float(timeout))
+        self.check_login_info = bool(check_login_info)
+        self.watch_groups = [
+            str(g).strip() for g in (watch_groups or []) if str(g).strip()
+        ]
+        self.group_idle_timeout = max(0.0, float(group_idle_timeout or 0.0))
+        self.group_last_msg = group_last_msg if group_last_msg is not None else {}
         self.last_message_ts = 0.0
 
     def note_message(self) -> None:
         """由消息事件处理器调用，记录被监控端最近活跃时间（心跳兜底）。"""
         self.last_message_ts = time.time()
+
+    def note_group_message(self, group_id: str, ts: float | None = None) -> None:
+        """记录被监控群最近一条消息时间（群活跃度检测用）。"""
+        gid = str(group_id or "").strip()
+        if gid:
+            self.group_last_msg[gid] = time.time() if ts is None else float(ts)
 
     async def probe(self) -> ProbeResult:
         """按优先级依次尝试三种判定方式，返回首个成功结果。
@@ -75,7 +95,7 @@ class PlatformProbe:
                 self._probe_instance(), timeout=self.timeout
             )
             if result.ok:
-                return result
+                return await self._apply_extra_checks(result)
             last_reason = result.reason
         except asyncio.TimeoutError:
             last_reason = f"instance probe timed out ({self.timeout}s)"
@@ -89,7 +109,7 @@ class PlatformProbe:
                     self._probe_http(), timeout=self.timeout
                 )
                 if result.ok:
-                    return result
+                    return await self._apply_extra_checks(result)
                 last_reason = result.reason
             except asyncio.TimeoutError:
                 last_reason = f"http probe timed out ({self.timeout}s)"
@@ -101,10 +121,12 @@ class PlatformProbe:
         if self.heartbeat_timeout > 0 and self.last_message_ts > 0:
             age = time.time() - self.last_message_ts
             if age <= self.heartbeat_timeout:
-                return ProbeResult(
-                    ok=True,
-                    method="heartbeat",
-                    reason=f"last message {age:.0f}s ago (within heartbeat window)",
+                return await self._apply_extra_checks(
+                    ProbeResult(
+                        ok=True,
+                        method="heartbeat",
+                        reason=f"last message {age:.0f}s ago (within heartbeat window)",
+                    )
                 )
             last_reason = (
                 f"heartbeat stale: last message {age:.0f}s ago "
@@ -112,6 +134,104 @@ class PlatformProbe:
             )
 
         return ProbeResult(ok=False, method="none", reason=last_reason)
+
+    # ------------------------------------------------------------------
+    # 附加检查：账号登录态 / 群消息活跃度
+    # ------------------------------------------------------------------
+    def _action_url(self, action: str) -> str:
+        """按 http_status_url 推导同基础地址的 OneBot HTTP API 地址。"""
+        url = self.http_status_url
+        if not url:
+            return ""
+        if url.endswith("/get_status"):
+            return url[: -len("/get_status")] + "/" + action
+        return url.rstrip("/") + "/" + action
+
+    async def _fetch_json(self, url: str) -> dict:
+        """GET 一个 OneBot HTTP API 并返回 JSON 字典（独立方法便于单测打桩）。"""
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(url)
+        if resp.status_code != 200:
+            raise RuntimeError(f"HTTP {resp.status_code}")
+        data = resp.json()
+        if not isinstance(data, dict):
+            raise ValueError(f"expected JSON object, got {type(data).__name__}")
+        return data
+
+    async def _check_login_info(self) -> ProbeResult:
+        """调用 OneBot get_login_info，确认仍有登录账号（未掉线/被挤下线）。"""
+        data = await self._fetch_json(self._action_url("get_login_info"))
+        payload = data.get("data") if isinstance(data.get("data"), dict) else data
+        uid = payload.get("user_id") if isinstance(payload, dict) else None
+        status = str(data.get("status", "ok") or "ok").lower()
+        retcode = data.get("retcode")
+        if status not in ("ok", "async") and retcode not in (0, None):
+            return ProbeResult(
+                ok=False,
+                method="login",
+                reason=f"get_login_info retcode={retcode}",
+            )
+        if not uid:
+            return ProbeResult(
+                ok=False,
+                method="login",
+                reason="get_login_info: no logged-in user_id",
+            )
+        return ProbeResult(
+            ok=True,
+            method="login",
+            detail={"user_id": uid, "nickname": payload.get("nickname", "")},
+        )
+
+    def _check_groups(self) -> ProbeResult | None:
+        """检查关注群的消息活跃度；无异常返回 None。"""
+        now = time.time()
+        for gid in self.watch_groups:
+            last = float(self.group_last_msg.get(gid, 0.0) or 0.0)
+            if last <= 0:
+                # 首次观察：记录基线，从此刻开始计时，避免刚启动就误报。
+                self.group_last_msg[gid] = now
+                continue
+            idle = now - last
+            if idle > self.group_idle_timeout:
+                return ProbeResult(
+                    ok=False,
+                    method="group",
+                    reason=(
+                        f"group {gid} idle for {idle:.0f}s "
+                        f"(> {self.group_idle_timeout:.0f}s)"
+                    ),
+                )
+        return None
+
+    async def _apply_extra_checks(self, result: ProbeResult) -> ProbeResult:
+        """基础探活成功后，追加账号登录态 / 群活跃度检查。"""
+        if not result.ok:
+            return result
+        if self.check_login_info and self.http_status_url:
+            try:
+                check = await asyncio.wait_for(
+                    self._check_login_info(), timeout=self.timeout
+                )
+            except asyncio.TimeoutError:
+                return ProbeResult(
+                    ok=False,
+                    method="login",
+                    reason=f"get_login_info timed out ({self.timeout}s)",
+                )
+            except Exception as exc:  # noqa: BLE001
+                return ProbeResult(
+                    ok=False,
+                    method="login",
+                    reason=f"get_login_info error: {type(exc).__name__}: {exc}",
+                )
+            if not check.ok:
+                return ProbeResult(ok=False, method="login", reason=check.reason)
+        if self.watch_groups and self.group_idle_timeout > 0:
+            group_fail = self._check_groups()
+            if group_fail is not None:
+                return group_fail
+        return result
 
     async def _probe_instance(self) -> ProbeResult:
         """方式 1：通过平台实例客户端调用 get_status。"""

@@ -26,7 +26,15 @@ from astrbot.api import logger
 
 from .base import BaseNotifier
 
-WEBHOOK_TYPES = ("generic", "wecom", "dingtalk", "feishu")
+WEBHOOK_TYPES = (
+    "generic",
+    "wecom",
+    "dingtalk",
+    "feishu",
+    "bark",
+    "pushplus",
+    "serverchan",
+)
 
 
 def _content(title: str, text: str) -> str:
@@ -101,6 +109,25 @@ class WebhookNotifier(BaseNotifier):
                 body["sign"] = base64.b64encode(digest).decode("utf-8")
             return self.url, body, headers
 
+        if self.webhook_type == "bark":
+            # Bark：POST title/body；secret 非空时作为 device_key。
+            body = {"title": title, "body": text}
+            if self.secret:
+                body["device_key"] = self.secret
+            return self.url, body, headers
+
+        if self.webhook_type == "pushplus":
+            # PushPlus：POST token/title/content（template=txt）。
+            body = {"title": title, "content": text, "template": "txt"}
+            if self.secret:
+                body["token"] = self.secret
+            return self.url, body, headers
+
+        if self.webhook_type == "serverchan":
+            # Server酱 Turbo：表单 POST title/desp 到 https://sctapi.ftqq.com/<SendKey>.send。
+            headers["Content-Type"] = "application/x-www-form-urlencoded; charset=utf-8"
+            return self.url, {"title": title, "desp": text}, headers
+
         # generic：通用 JSON；secret 作为 Bearer 头。
         if self.secret:
             headers["Authorization"] = f"Bearer {self.secret}"
@@ -111,12 +138,19 @@ class WebhookNotifier(BaseNotifier):
             logger.warning("[webhook] URL 为空，跳过")
             return False
         url, payload, headers = self.build_request(title, text)
+        is_form = "x-www-form-urlencoded" in headers.get("Content-Type", "")
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await asyncio.wait_for(
-                    client.post(url, json=payload, headers=headers),
-                    timeout=self.timeout,
-                )
+                if is_form:
+                    resp = await asyncio.wait_for(
+                        client.post(url, data=payload, headers=headers),
+                        timeout=self.timeout,
+                    )
+                else:
+                    resp = await asyncio.wait_for(
+                        client.post(url, json=payload, headers=headers),
+                        timeout=self.timeout,
+                    )
             ok = 200 <= resp.status_code < 300
             if not ok:
                 logger.warning("[webhook] 返回 HTTP %d", resp.status_code)

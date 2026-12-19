@@ -31,3 +31,9 @@ support_platforms:
 astrbot_version: ">=4.30.0"
 
 repo: https://github.com/listensu/astrbot_plugin_qq_watchdog
+
+views:
+  - name: status
+    target: plugin_page
+    title: 状态看板
+    description: 查看各监控目标状态、今日/近 7 天掉线统计、未送达队列与渠道熔断

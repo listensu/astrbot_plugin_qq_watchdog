@@ -32,6 +32,34 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "alert_title_offline": "QQ 看门狗：{target} 掉线",
         "alert_title_recover": "QQ 看门狗：{target} 已恢复",
         "alert_title_repeat": "QQ 看门狗：{target} 仍处于离线",
+        "alert_title_escalate": "QQ 看门狗：{target} 持续离线（升级通知）",
+        "event_escalate": "离线升级",
+        "alert_escalate": (
+            "【QQ 看门狗 · 离线升级通知】\n"
+            "事件：{event}\n"
+            "被监控端：{target}\n"
+            "时间：{time}\n"
+            "已持续离线：{duration}\n"
+            "连续失败：{failures} 次\n"
+            "最后错误：{reason}\n"
+            "建议操作：{action}"
+        ),
+        "alert_title_agg_offline": "QQ 看门狗：{n} 个目标离线",
+        "alert_agg_offline": (
+            "【QQ 看门狗 · 多目标离线告警】\n"
+            "时间：{time}\n"
+            "{lines}\n"
+            "建议操作：请检查相关协议端进程与连接，必要时重启。"
+        ),
+        "agg_line_offline": "- {target}（连续失败 {failures} 次，最后错误：{reason}）",
+        "alert_title_agg_recover": "QQ 看门狗：{n} 个目标已恢复",
+        "alert_agg_recover": (
+            "【QQ 看门狗 · 多目标恢复通知】\n"
+            "时间：{time}\n"
+            "{lines}\n"
+            "建议操作：无需操作，监控继续。"
+        ),
+        "agg_line_recover": "- {target} 已恢复在线",
         "action_offline": "请检查协议端进程与反向 WebSocket 连接，必要时重启协议端。",
         "action_recover": "无需操作，监控继续。",
         "event_offline": "下线",
@@ -124,6 +152,29 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_resend_none": "没有待补发的未送达告警。",
         "cmd_resend_no_channel": "当前没有可用的告警渠道，未送达告警仍保留在队列中（{pending} 条）。",
         "cmd_resend_result": "补发完成：成功 {delivered} 条，仍失败 {failed} 条，过期丢弃 {expired} 条；队列剩余 {pending} 条。",
+        "cmd_report_header": "QQ 看门狗 · 可用率报告（近 {days} 天）\n",
+        "cmd_report_uptime": "可用率：{uptime}%（离线 {offline_time}，统计 {days} 天）\n",
+        "cmd_report_outage": "掉线：{offline} 次｜平均恢复 {mttr}｜平均无故障 {mtbf}｜最长离线 {max_offline}\n",
+        "cmd_report_worst": "最差一天：{worst}\n",
+        "cmd_report_worst_day": "{date}（掉线 {offline} 次，离线 {duration}）",
+        "cmd_report_period_bad": "天数参数无效，用法：/wd_report [天数]（默认 7，最大 90）",
+        "cmd_diag_header": "QQ 看门狗 · 诊断包（已脱敏）\n",
+        "cmd_diag_target": "- 目标 {target}：解析实例 {resolved}，状态 {state}，失败/成功 {fail}/{ok}，最近探活 {last_probe}，确认={acked}，升级={escalated}，最后错误：{reason}\n",
+        "cmd_diag_channels": "渠道：{channels}\n",
+        "cmd_diag_breaker": "熔断：{breaker}\n",
+        "cmd_diag_undelivered": "未送达队列：{n} 条\n",
+        "cmd_diag_events": "最近事件：\n{events}",
+        "cmd_diag_no_events": "（无）",
+        "cmd_ack_ok": "已确认离线告警：{targets}（停止持续提醒与升级，恢复后自动清除）",
+        "cmd_ack_none": "当前没有处于离线状态的目标需要确认。",
+        "btn_label_ack": "确认",
+        "btn_label_probe": "立即探测",
+        "btn_label_mute": "静默1小时",
+        "btn_fallback_text": "也可直接发指令：/看门狗确认 · /看门狗探测 · /看门狗静默 60",
+        "btn_ack_done": "已确认：{target}",
+        "btn_mute_done": "已静默 60 分钟。",
+        "btn_probe_done": "探测 {target}：{result}（{elapsed}s，{reason}）",
+        "btn_none": "无操作。",
     },
     "en-US": {
         "alert_offline": (
@@ -145,6 +196,34 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "alert_title_offline": "QQ Watchdog: {target} offline",
         "alert_title_recover": "QQ Watchdog: {target} recovered",
         "alert_title_repeat": "QQ Watchdog: {target} still offline",
+        "alert_title_escalate": "QQ Watchdog: {target} still offline (escalated)",
+        "event_escalate": "offline escalation",
+        "alert_escalate": (
+            "[QQ Watchdog · OFFLINE ESCALATION]\n"
+            "Event: {event}\n"
+            "Target: {target}\n"
+            "Time: {time}\n"
+            "Offline for: {duration}\n"
+            "Consecutive failures: {failures}\n"
+            "Last error: {reason}\n"
+            "Suggested action: {action}"
+        ),
+        "alert_title_agg_offline": "QQ Watchdog: {n} targets offline",
+        "alert_agg_offline": (
+            "[QQ Watchdog · MULTIPLE TARGETS OFFLINE]\n"
+            "Time: {time}\n"
+            "{lines}\n"
+            "Suggested action: Check the protocol adapter processes and connections, restart if needed."
+        ),
+        "agg_line_offline": "- {target} (consecutive failures: {failures}, last error: {reason})",
+        "alert_title_agg_recover": "QQ Watchdog: {n} targets recovered",
+        "alert_agg_recover": (
+            "[QQ Watchdog · MULTIPLE TARGETS RECOVERED]\n"
+            "Time: {time}\n"
+            "{lines}\n"
+            "Suggested action: No action needed; monitoring continues."
+        ),
+        "agg_line_recover": "- {target} recovered",
         "action_offline": "Check the protocol adapter process and reverse WebSocket, restart it if needed.",
         "action_recover": "No action needed; monitoring continues.",
         "event_offline": "offline",
@@ -236,6 +315,29 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_resend_none": "No undelivered alerts to resend.",
         "cmd_resend_no_channel": "No alert channel available; {pending} undelivered alert(s) kept in queue.",
         "cmd_resend_result": "Resend finished: {delivered} delivered, {failed} failed, {expired} expired; {pending} left in queue.",
+        "cmd_report_header": "QQ Watchdog · Availability report (last {days} days)\n",
+        "cmd_report_uptime": "Uptime: {uptime}% (offline {offline_time} of {days} days)\n",
+        "cmd_report_outage": "Outages: {offline} | avg recovery {mttr} | avg uptime {mtbf} | longest {max_offline}\n",
+        "cmd_report_worst": "Worst day: {worst}\n",
+        "cmd_report_worst_day": "{date} ({offline} outage(s), offline {duration})",
+        "cmd_report_period_bad": "Invalid days; usage: /wd_report [days] (default 7, max 90)",
+        "cmd_diag_header": "QQ Watchdog · Diagnostics (sanitized)\n",
+        "cmd_diag_target": "- Target {target}: resolved instance {resolved}, state {state}, fail/ok {fail}/{ok}, last probe {last_probe}, acked={acked}, escalated={escalated}, last error: {reason}\n",
+        "cmd_diag_channels": "Channels: {channels}\n",
+        "cmd_diag_breaker": "Breaker: {breaker}\n",
+        "cmd_diag_undelivered": "Undelivered queue: {n}\n",
+        "cmd_diag_events": "Recent events://n{events}",
+        "cmd_diag_no_events": "(none)",
+        "cmd_ack_ok": "Acknowledged offline alert(s): {targets} (reminders and escalation stopped; auto-cleared on recovery)",
+        "cmd_ack_none": "No offline target needs acknowledgement.",
+        "btn_label_ack": "Acknowledge",
+        "btn_label_probe": "Probe now",
+        "btn_label_mute": "Mute 1h",
+        "btn_fallback_text": "Or use commands: /wd_ack · /wd_probe · /wd_mute 60",
+        "btn_ack_done": "Acknowledged: {target}",
+        "btn_mute_done": "Muted for 60 minutes.",
+        "btn_probe_done": "Probe {target}: {result} ({elapsed}s, {reason})",
+        "btn_none": "No action.",
     },
 }
 
@@ -246,12 +348,16 @@ _PROBE_METHOD_LABELS: dict[str, dict[str, str]] = {
         "instance": "平台实例 get_status",
         "http": "HTTP /get_status",
         "heartbeat": "心跳兜底",
+        "login": "账号登录态",
+        "group": "群活跃度",
         "none": "无可用判定方式",
     },
     "en-US": {
         "instance": "platform get_status",
         "http": "HTTP /get_status",
         "heartbeat": "heartbeat",
+        "login": "account login info",
+        "group": "group activity",
         "none": "no method available",
     },
 }

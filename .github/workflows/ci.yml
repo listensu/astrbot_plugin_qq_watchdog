@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install ruff==0.15.22
+      - run: ruff check --isolated --no-cache .
+      - run: ruff format --isolated --no-cache --check .
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python scripts/build_zip.py dist/astrbot_plugin_qq_watchdog.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astrbot_plugin_qq_watchdog
+          path: dist/astrbot_plugin_qq_watchdog.zip
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+      - uses: actions/checkout@v4
+        with:
+          repository: AstrBotDevs/AstrBot
+          path: AstrBot
+      - uses: astral-sh/setup-uv@v4
+      - name: Install AstrBot dependencies
+        run: |
+          cd AstrBot
+          uv sync --frozen || uv sync
+      - name: Run plugin tests
+        run: |
+          mkdir -p AstrBot/data/plugins
+          cp -r plugin AstrBot/data/plugins/astrbot_plugin_qq_watchdog
+          cd AstrBot
+          uv run --with pytest --with pyyaml python -m pytest data/plugins/astrbot_plugin_qq_watchdog/tests -q

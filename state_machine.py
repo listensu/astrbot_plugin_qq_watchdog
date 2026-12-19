@@ -48,6 +48,10 @@ class StateSnapshot:
     muted_until: float = 0.0
     # 本次离线开始时间戳（进入 OFFLINE 时记录，确认恢复后清零），用于统计与持续离线提醒
     offline_since: float = 0.0
+    # 本次离线是否已被人工确认（/wd_ack 或告警按钮）；确认后停止持续提醒与升级，恢复后清除
+    acked: bool = False
+    # 本次离线是否已发过升级通知；恢复后清除
+    escalated: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -62,6 +66,8 @@ class StateSnapshot:
             "suppressed_count": self.suppressed_count,
             "muted_until": self.muted_until,
             "offline_since": self.offline_since,
+            "acked": self.acked,
+            "escalated": self.escalated,
         }
 
     @classmethod

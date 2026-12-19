@@ -12,7 +12,12 @@
 | 别被一次网络抖动吵醒 | 状态机防抖（ONLINE→SUSPECT→OFFLINE→RECOVERING→ONLINE）+ 告警冷却 600s + 静默时段 + `/wd_mute` |
 | 挂了之后确实能收到通知 | 邮件 / Webhook / 平台会话三渠道，按序降级或并行广播，单渠道失败自动重试并切下一个 |
 | 某个渠道老失败别拖累告警 | 渠道熔断：同一渠道连续失败达阈值（默认 3 次）后临时跳过（默认 300s），到期放行一次试探；`/wd_test` 仍可强制验证 |
-| Webhook 直接接群机器人 | `webhook_type` 可选通用 JSON / 企业微信 / 钉钉 / 飞书，后三者按群机器人格式发送；填了 `webhook_secret` 自动加签 |
+| Webhook 直接接群机器人 | `webhook_type` 可选通用 JSON / 企业微信 / 钉钉 / 飞书 / Bark / PushPlus / Server酱；群机器人填了 `webhook_secret` 自动加签 |
+| 多目标同时掉线别刷屏 | `aggregate_alerts`（默认开）：同一轮探活内 2 个及以上目标同时离线/恢复合并为一条汇总告警 |
+| 告警太多想先确认一下 | `/wd_ack [目标\|all]`（或告警按钮「确认」）：停止该目标的持续提醒与升级，恢复后自动清除；未确认超 `escalate_after` 秒发一次升级通知到 `escalate_channels` |
+| 想看可用率、抓诊断 | `/wd_report [天数]` 输出可用率 / MTTR / MTBF / 最差一天；`/wd_diag` 输出脱敏诊断包；WebUI 插件页还有「状态看板」视图 |
+| 告警消息带按钮 | 平台渠道（QQ 官方）的告警附「确认 / 立即探测 / 静默1小时」按钮；其他平台与 aiocqhttp 显示 fallback 文字指令 |
+| 群活跃度 / 账号登录态 | 可选 `check_login_info`（OneBot `get_login_info` 复核登录态）与 `watch_groups` + `group_idle_timeout`（群长时间无消息判失败） |
 | 通知渠道自己也挂了 | 全渠道失败时告警落盘到 `state.json` 的未送达队列，按间隔自动退避重试（最长 24 小时），恢复后优先补发，也可 `/wd_resend` 手动补发，不会丢事件 |
 | 掉线拖很久也不忘提醒 | 配置 `repeat_alert_interval`（默认 0 关闭）：持续离线时每隔该时长再发一次提醒，附已持续离线时长；静默期不补提醒 |
 | 恢复了也告诉我一声 | 连续 2 次成功判恢复，走同一分发器发恢复通知 |
@@ -71,15 +76,17 @@ data/plugins/astrbot_plugin_qq_watchdog/
 ├── requirements.txt
 ├── logo.png
 ├── .astrbot-plugin/i18n/     # zh-CN.json / en-US.json（WebUI 配置文案翻译）
+├── views/status/index.html   # WebUI 插件视图「状态看板」
 ├── notifiers/
 │   ├── base.py                #   抽象接口 async send(title, text) -> bool
 │   ├── platform.py            #   context.send_message（UMO 会话）
 │   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
 │   └── webhook.py             #   通用 Webhook（httpx POST JSON）
-└── tests/                    # 91 条单测
+├── scripts/build_zip.py      # 按白名单打包发布 zip（CI 与本地共用）
+└── tests/                    # 111 条单测
 ```
 
-网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
+网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，21 个文件，含 `views/status/index.html`），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
 
 `requirements.txt` 声明 `aiohttp` / `httpx` / `aiosmtplib`；AstrBot 主环境通常已带前两个，启用邮件渠道需要 `aiosmtplib`。
 
@@ -100,6 +107,8 @@ data/plugins/astrbot_plugin_qq_watchdog/
 | 平台实例 `get_status` | 平台实例已加载 | 首选；`watch_target` 解析到实际实例 ID 后调用 |
 | HTTP `/get_status` | 填 `http_status_url`（如 `http://127.0.0.1:5700/get_status`） | 可选的第二方式 |
 | 消息心跳 | 有消息流过被监控端 | 兜底：超过 `heartbeat_timeout` 没消息视为可疑 |
+| 账号登录态（可选） | `check_login_info=true` 且填了 `http_status_url` | 基础探活 OK 后再调 OneBot `get_login_info`，取不到登录账号判异常 |
+| 群活跃度（可选） | `watch_groups` + `group_idle_timeout>0` | 关注的群超过该秒数无新消息判失败；首次观察先记基线不误报 |
 
 ```
 探活成功 ──► ONLINE ──连续失败达阈值──► SUSPECT ──► OFFLINE（发下线告警）
@@ -132,11 +141,13 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | `email_use_ssl` | `true` | 开 = SSL(465)；关 = STARTTLS(587)，端口要对应 |
 | `email_username` / `email_password` / `email_sender` / `email_recipients` | 空 | 账号、授权码（掩码）、发件人（留空同账号）、收件人 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` | 关 / 空 / 空 | Webhook 开关、地址、签名密钥 |
-| `webhook_type` | `generic` | `generic` / `wecom` / `dingtalk` / `feishu`；后三者按群机器人格式发送，填了 `webhook_secret` 自动加签 |
+| `webhook_type` | `generic` | `generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan`；群机器人填 `webhook_secret` 自动加签；bark 的 secret 填设备 key，pushplus 的 secret 填 token，serverchan 把 SendKey 写进 URL |
 | `platform_enable` / `platform_channel` / `platform_umo` | 关 / `webchat` / 空 | 平台会话开关、目标平台、会话标识 |
 | `channel_order` | `["email","webhook","platform"]` | 按序降级顺序 |
 | `dispatch_mode` / `channel_retries` | `sequential` / 2 | 分发策略、单渠道重试次数 |
 | `channel_breaker_threshold` / `channel_breaker_cooldown` | 3 / 300 | 单渠道连续失败达阈值后熔断跳过（秒）；阈值 0=关闭熔断 |
+| `escalate_after` / `escalate_channels` | 0 / `["webhook","platform"]` | 掉线持续超该秒数仍未 `/wd_ack` 时发一次升级通知到指定渠道；0=关闭 |
+| `aggregate_alerts` | `true` | 同轮 2 个及以上目标同时离线/恢复合并为一条汇总告警 |
 
 ### 监控与判定
 
@@ -149,13 +160,15 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳兜底超时（秒） |
 | `repeat_alert_interval` / `undelivered_retry_interval` | 0 / 300 | 持续离线提醒间隔（0=关闭）；未送达告警自动补发的退避基础间隔（0=不自动，仍可 `/wd_resend`） |
-| `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选 |
+| `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选（也是登录态/群活跃度检查的基础地址） |
+| `check_login_info` / `watch_groups` / `group_idle_timeout` | `false` / `[]` / 0 | 登录态复核、群活跃度关注的群号、群无消息超时（0=关闭） |
 
 ### 告警与高级
 
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
-| `quiet_hours` / `quiet_urgent_exception` | 空 / `true` | 静默时段；掉线告警是否作为紧急例外 |
+| `quiet_hours` / `quiet_urgent_exception` | 空 / `true` | 静默时段（支持多段如 `23:00-07:00,12:00-13:30`）；掉线告警是否作为紧急例外 |
+| `quiet_weekdays` / `quiet_dates` | `[]` / `[]` | 静默时段只在指定星期生效（留空=每天）；`quiet_dates` 指定全天静默日期（如 `12-25`、`2027-01-01`） |
 | `alert_template` / `recover_template` | 内置模板 | 占位符 `{event} {target} {time} {reason} {failures} {action} {duration}`；持续离线提醒沿用 `alert_template` |
 | `admins_only` | `true` | 命令仅管理员可用 |
 
@@ -207,7 +220,10 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 | `/wd_list` / `/看门狗列表` | 列出当前已加载的平台实例（ID / 适配器类型），标出当前监控项 |
 | `/wd_bind <渠道>` / `/看门狗绑定 <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
 | `/wd_test [渠道]` / `/看门狗测试 [渠道]` | 向指定或全部启用渠道发测试告警 |
-| `/wd_mute <分钟>` / `/看门狗静默 <分钟>` | 临时静默 N 分钟（0 取消） |
+| `/wd_mute <分钟>` / `/看门狗静默 <分钟>` | 临时静默 N 分钟（0 取消；作用于所有监控目标） |
+| `/wd_ack [目标\|all]` / `/看门狗确认 [目标\|all]` | 确认已知悉离线告警：停止持续提醒与升级；默认确认所有离线目标，恢复后自动清除 |
+| `/wd_report [天数]` / `/看门狗报告 [天数]` | 近 N 天（默认 7，最大 90）可用率、平均恢复（MTTR）、平均无故障（MTBF）、最差一天 |
+| `/wd_diag` / `/看门狗诊断` | 输出脱敏诊断包（实例解析、状态、渠道健康、熔断、未送达队列、最近事件） |
 | `/wd_resend` / `/看门狗补发` | 立即补发未送达告警队列（不受退避间隔限制） |
 | `/wd_history [条数]` / `/看门狗历史 [条数]` | 查看最近掉线/恢复事件（默认 10，最多 20，最新在前） |
 | `/wd_stats` / `/看门狗统计` | 查看今日 / 近 7 天掉线次数、累计/最长离线、平均恢复耗时 |
@@ -243,12 +259,14 @@ data/plugin_data/astrbot_plugin_qq_watchdog/
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q     # 91 passed
+python -m pytest tests/ -q     # 111 passed
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、渠道熔断、Webhook 预设与签名、配置兼容层、平台实例 ID 解析与 `/wd_list`、多目标独立状态机/告警/统计、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、渠道熔断、Webhook 预设与签名、配置兼容层、平台实例 ID 解析与 `/wd_list`、多目标独立状态机/告警/统计、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、静默规则增强、ACK/升级链、多目标聚合、可用率报告/诊断包、登录态与群活跃度探活、告警按钮、插件视图数据接口、个人推送预设、i18n/metadata/logo 合规。
+
+**CI**：`.github/workflows/ci.yml` 在 push / PR 时自动跑 ruff（`--isolated --no-cache`）、按白名单打包校验、在 AstrBot 环境下跑 pytest；`.github/workflows/release.yml` 在推送 `v*` tag 时自动打包 zip 并创建 GitHub Release。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
 ## ❓ 常见问题
 
@@ -274,6 +292,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 第三/第二梯队完成：ACK 确认与未确认升级链（`/wd_ack` + `escalate_after`/`escalate_channels`）、多目标同时掉线/恢复聚合（`aggregate_alerts`）、可用率报告 `/wd_report`、脱敏诊断包 `/wd_diag`、静默规则增强（多段/`quiet_weekdays`/`quiet_dates`）、账号登录态与群活跃度探活（`check_login_info`/`watch_groups`/`group_idle_timeout`）、告警按钮交互、WebUI 状态看板视图（`views/status`）、个人推送预设（Bark/PushPlus/Server酱）、命令回复按会话语言、GitHub Actions CI/Release 工作流（归入本版预存，版号不变）。
 - 第二梯队扩展：`watch_targets` 多目标监控（各目标独立状态机/告警/统计，`/wd_probe [目标]`、`/wd_status` 显示各目标状态）；Webhook 预设 `webhook_type`（通用/企业微信/钉钉/飞书，填 `webhook_secret` 自动加签）；渠道熔断 `channel_breaker_threshold` / `channel_breaker_cooldown`；新增 `/wd_list` 列出平台实例（归入本版预存，版号不变）。
 - 新增中文命令（统一 `/看门狗` 前缀，避免裸短名冲突）：`/看门狗状态` `/看门狗探测` `/看门狗绑定` `/看门狗测试` `/看门狗静默` `/看门狗补发` `/看门狗历史` `/看门狗统计` `/看门狗指纹` `/看门狗开启` `/看门狗关闭` `/看门狗帮助`（与 `/wd_*` 等价，`/wd_help` 同步列出；归入本版预存，版号不变）。
 - 新增持续离线提醒 `repeat_alert_interval`（默认 0 关闭，按间隔重发并附已持续离线时长）；未送达告警自动退避补发（恢复优先 + `/wd_resend` 手动补发）；新增 `/wd_history`、`/wd_stats` 与 `/wd_status` 今日掉线/未送达条数；修复 `offline_threshold` / `online_threshold` / `alert_cooldown` 未接入状态机的问题（归入本版预存，版号不变）。
