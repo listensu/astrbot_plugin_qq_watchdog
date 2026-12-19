@@ -68,6 +68,9 @@ def build(out_path: pathlib.Path) -> pathlib.Path:
             )
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
+            # 固定 create_system=3（Unix），与 CI（Linux）默认值一致，
+            # 否则 Windows 打包（默认 0）与 CI 产物字节不同、SHA 不一致。
+            info.create_system = 3
             zf.writestr(info, payload)
     tmp.replace(out_path)
     return out_path
