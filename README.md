@@ -6,13 +6,13 @@
 
 [**下载最新 zip / 查看 Release →**](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases/latest)
 
-监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp` 等平台实例）是否在线，掉线时通过邮件、平台会话或 Webhook 告警，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
+监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp` 等平台实例）是否在线，掉线时优先通过官方机器人（平台会话）推送告警、邮件与 Webhook 兜底，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
 
 ## ✨ 功能
 
 - **探活**：平台实例 `get_status` → HTTP `/get_status` → 消息心跳自动降级；可选账号登录态（`check_login_info`）与群活跃度（`watch_groups`）检查；连续失败 3 次判掉线，连续成功 2 次判恢复。
 - **多目标**：`watch_targets` 可同时监控多个平台实例，各自独立状态机、告警与统计；`service_targets` 可顺带监控 HTTP / TCP 服务（`名称=http://...` 或 `名称=tcp://...`）。
-- **告警渠道**：邮件（SMTP）、Webhook、平台会话（`qq_official` / `webchat`）；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。
+- **告警渠道**：平台会话（`qq_official` / `webchat`，推荐首选）、邮件（SMTP）、Webhook；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。
 - **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签。
 - **告警体验**：冷却与静默时段、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
@@ -39,13 +39,13 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
 | `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选 |
-| `email_enable` 等 | 关 | 开启后填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人 |
+| `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` / `webhook_type` | 关 / 空 | Webhook 开关、地址、签名密钥与预设类型 |
-| `platform_enable` / `platform_channel` / `platform_umo` | 关 / `webchat` / 空 | 平台会话告警；也可用 `/wd_bind <渠道>` 绑定当前会话 |
+| `platform_enable` / `platform_channel` / `platform_umo` | 关 / `webchat` / 空 | 平台会话告警（推荐首选）；也可用 `/wd_bind <渠道>` 绑定当前会话 |
 | `quiet_hours` / `quiet_weekdays` / `quiet_dates` | 空 | 静默时段（如 `23:00-07:00`）及生效星期/日期 |
 | `admins_only` | `true` | 指令仅管理员可用，建议保持开启 |
 
-**平台会话与 QQ 官方机器人**：AstrBot v4.30.5 的 `qq_official` / `qq_official_webhook` 已支持主动推送——私聊可直接发送；群聊需机器人先在该群收到过消息（缓存 `scene="group"` / `msg_id`）且受官方主动消息权限/配额限制。`context.send_message()` 返回值无法完全感知适配器跳过，请用 `/wd_test platform` 实测并搭配邮件或 Webhook 兜底。`/wd_check` 会校验绑定、UMO 格式、实例与群会话缓存。
+**平台会话与 QQ 官方机器人（推荐首选）**：告警优先走官方机器人推送——被监控的 NapCat/适配器掉线后，官方机器人的连接独立于它，告警仍能送达。AstrBot v4.30.5 的 `qq_official` / `qq_official_webhook` 已支持主动推送——私聊可直接发送；群聊需机器人先在该群收到过消息（缓存 `scene="group"` / `msg_id`）且受官方主动消息权限/配额限制。`context.send_message()` 返回值无法完全感知适配器跳过，请用 `/wd_test platform` 实测并搭配邮件或 Webhook 兜底。`/wd_check` 会校验绑定、UMO 格式、实例与群会话缓存。
 
 ## 📝 指令
 
@@ -76,7 +76,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 - 数据目录：`data/plugin_data/astrbot_plugin_qq_watchdog/`（`state.json` 存状态快照、最近事件、未送达队列与按天统计；`exports/` 存导出备份）。会话绑定优先存官方 KV（`watchdog.bindings`）。
 - 告警模板支持占位符：`{event} {target} {time} {reason} {failures} {action} {duration} {flap_count} {flap_window} {level}`；汇总模板用 `{time} {lines} {n} {event}`。
 - **授权码安全**：邮箱授权码在 WebUI 掩码显示，但会由框架明文写入 `data/config/astrbot_plugin_qq_watchdog_config.json`，提交仓库或截图前请检查；插件自身只保存 MD5 指纹。
-- 建议不要关闭 `admins_only`；不要只配平台会话一个渠道，至少搭配邮件或 Webhook；告警收件人先填自己邮箱测试。
+- 建议不要关闭 `admins_only`；渠道优先级推荐「平台会话（官方机器人）优先、邮件兜底」，不要只配单一渠道；告警收件人先填自己邮箱测试。
 
 ## ⚠️ 兼容与升级
 

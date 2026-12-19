@@ -858,6 +858,10 @@ def test_settings_payload_and_route(tmp_path, monkeypatch) -> None:
     assert items["channel_order"]["type"] == "list"
     assert items["channel_order"]["options"] == ["email", "webhook", "platform"]
     assert items["channel_order"]["labels"] == ["邮件", "Webhook", "平台会话"]
+    # 推荐默认：平台会话（官方机器人）优先，邮件兜底。
+    assert items["channel_order"]["default"] == ["platform", "email", "webhook"]
+    assert "platform" in items["channel_order"]["hint"]
+    assert "platform" in items["platform_enable"]["hint"]
     assert items["email_password"]["secret"] is True
     assert payload["config"]["email_password"] == ""
     assert payload["secret_set"]["email_password"] is True

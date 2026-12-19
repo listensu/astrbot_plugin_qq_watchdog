@@ -7,7 +7,7 @@
   "config": {
     "email_enable": {
       "description": "1. Email channel: enable",
-      "hint": "Recommended channel. Turn on to fill in SMTP settings below; off disables email alerts."
+      "hint": "Fallback channel. Turn on to fill in SMTP settings below; off disables email alerts. Recommended alongside the platform session as backup when official bot delivery fails."
     },
     "email_smtp_host": {
       "description": "  └ SMTP server",
@@ -69,7 +69,7 @@
     },
     "platform_enable": {
       "description": "3. Platform session channel: enable",
-      "hint": "Send alerts to a chat session. qq_official (official QQ bot) supports proactive messages since v4.30.5: private chats work directly; group chats require the bot to have received a message in that group first and are subject to official proactive-message permissions/quotas. Keep email/Webhook as fallback and verify with /wd_test platform."
+      "hint": "Recommended primary channel: alerts go to the official bot session so they still arrive after the monitored adapter drops. qq_official (official QQ bot) supports proactive messages since v4.30.5: private chats work directly; group chats require the bot to have received a message in that group first and are subject to official proactive-message permissions/quotas. Keep email/Webhook as fallback and verify with /wd_test platform."
     },
     "platform_channel": {
       "description": "  └ Target platform",
@@ -81,7 +81,7 @@
     },
     "channel_order": {
       "description": "Channel priority (failover order)",
-      "hint": "With sequential mode, channels are tried top-down and stop at the first success. email=mail, webhook=Webhook, platform=chat session.",
+      "hint": "With sequential mode, channels are tried top-down and stop at the first success. Recommended: platform (chat session / official bot) first, email as fallback.",
       "labels": [
         "Email",
         "Webhook",
