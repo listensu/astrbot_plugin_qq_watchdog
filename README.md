@@ -316,7 +316,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
-- 状态看板重做并修复交互：改为深色卡片式布局（概览横幅/统计卡/目标卡/事件表），并修复视图桥接 SDK 注入在页面脚本之后导致 `window.AstrBotPluginView` 为 `undefined` 的问题——页面等待 bridge 就绪后拉取 `/dashboard`，自动刷新与全部操作按钮（立即探测/确认告警/静默 1h/发送测试告警/立即探活一轮，`POST /dashboard`）可用（归入本版预存，版号不变）。
+- 状态看板重做并修复交互：改为深色卡片式布局（概览横幅/统计卡/目标卡/事件表），并修复视图桥接 SDK 注入在页面脚本之后导致 `window.AstrBotPluginView` 为 `undefined` 的问题——页面等待 bridge 就绪后拉取 `/dashboard`，自动刷新与全部操作按钮（立即探测/确认告警/静默 1h/发送测试告警/立即探活一轮，`POST /dashboard`）可用；主题配色采用深蓝/亮蓝色系（归入本版预存，版号不变）。
 - `/wd_check` 增加 QQ 官方平台会话检查：`platform_enable` + `platform_channel=qq_official` 时校验会话绑定、UMO 格式、平台实例是否存在，以及群会话 `scene="group"` / `msg_id` 缓存（私聊与已缓存群会话不误报；归入本版预存，版号不变）。
 - 文档更正：复核 AstrBot v4.30.5 源码，`qq_official` / `qq_official_webhook` 已支持主动推送（私聊可直接发；群聊需先收到过群消息并受官方主动消息权限/配额限制），修正 README、配置提示与通知器注释中的旧结论（归入本版预存，版号不变）。
 - 第四轮扩展：每日定时摘要（`daily_summary_enable` / `daily_summary_time`）；抖动抑制（`flap_window` / `flap_hits`）；多级升级链（`escalate_stages`）；通用服务探活（`service_targets`，HTTP/TCP）；群事件检测（`check_group_events`：被移出群/被禁言）；更多推送预设（Discord/Slack/Telegram/Gotify/ntfy）；告警模板按事件定制（`repeat_template` / `escalate_template` / `flap_template` / `aggregate_template`）与占位符校验；`/wd_check` 配置自检；`/wd_export` 脱敏备份；Prometheus `/metrics` 指标端点；WebUI 状态看板操作按钮（`POST dashboard`）；CI 增加 mypy 与覆盖率门槛（归入本版预存，版号不变）。
