@@ -40,20 +40,20 @@ _KV_SECRET_FP_KEY = "watchdog.secret_fingerprint"
 _UNDELIVERED_TTL = 24 * 3600
 
 # 中文命令别名（与英文 /wd_* 一一对应，均走同一处理器与管理员校验）。
-# 统一用 /QQ 前缀，避免 /状态、/统计 等裸短名与其他插件冲突。
+# 统一用 /看门狗 前缀，避免 /状态、/统计 等裸短名与其他插件冲突。
 COMMAND_ALIASES: dict[str, set[str]] = {
-    "wd_status": {"QQ状态"},
-    "wd_probe": {"QQ探测"},
-    "wd_bind": {"QQ绑定"},
-    "wd_test": {"QQ测试"},
-    "wd_mute": {"QQ静默"},
-    "wd_resend": {"QQ补发"},
-    "wd_history": {"QQ历史"},
-    "wd_stats": {"QQ统计"},
-    "wd_code": {"QQ指纹"},
-    "wd_on": {"QQ开启"},
-    "wd_off": {"QQ关闭"},
-    "wd_help": {"QQ帮助"},
+    "wd_status": {"看门狗状态"},
+    "wd_probe": {"看门狗探测"},
+    "wd_bind": {"看门狗绑定"},
+    "wd_test": {"看门狗测试"},
+    "wd_mute": {"看门狗静默"},
+    "wd_resend": {"看门狗补发"},
+    "wd_history": {"看门狗历史"},
+    "wd_stats": {"看门狗统计"},
+    "wd_code": {"看门狗指纹"},
+    "wd_on": {"看门狗开启"},
+    "wd_off": {"看门狗关闭"},
+    "wd_help": {"看门狗帮助"},
 }
 
 
@@ -1496,9 +1496,9 @@ class QQWatchdogPlugin(Star):
         yield event.plain_result(
             "/wd_status /wd_probe /wd_bind <渠道> /wd_test [渠道] /wd_mute <分钟> "
             "/wd_resend /wd_history [条数] /wd_stats /wd_code <值> /wd_on /wd_off /wd_help\n"
-            "中文命令：/QQ状态 /QQ探测 /QQ绑定 <渠道> /QQ测试 [渠道] "
-            "/QQ静默 <分钟> /QQ补发 /QQ历史 [条数] /QQ统计 /QQ指纹 <值> "
-            "/QQ开启 /QQ关闭 /QQ帮助"
+            "中文命令：/看门狗状态 /看门狗探测 /看门狗绑定 <渠道> /看门狗测试 [渠道] "
+            "/看门狗静默 <分钟> /看门狗补发 /看门狗历史 [条数] /看门狗统计 "
+            "/看门狗指纹 <值> /看门狗开启 /看门狗关闭 /看门狗帮助"
         )
 
     # ------------------------------------------------------------------

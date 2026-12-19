@@ -1,4 +1,4 @@
-"""中文命令别名注册检查：每个 /wd_* 都注册了 /QQ* 中文别名（避免裸短名冲突）。"""
+"""中文命令别名注册检查：每个 /wd_* 都注册了 /看门狗* 中文别名（避免裸短名冲突）。"""
 
 from __future__ import annotations
 
@@ -25,18 +25,18 @@ def _registered_aliases() -> dict[str, set[str]]:
     return found
 
 
-def test_every_wd_command_registers_qq_prefixed_chinese_alias() -> None:
-    """每个 /wd_* 都有且只有一个 /QQ* 中文别名；不再使用裸短名或「看门狗」前缀。"""
+def test_every_wd_command_registers_watchdog_prefixed_chinese_alias() -> None:
+    """每个 /wd_* 都有且只有一个 /看门狗* 中文别名（避免裸短名与其他插件冲突）。"""
     cmds = _registered_aliases()
     assert set(COMMAND_ALIASES) <= set(cmds), set(COMMAND_ALIASES) - set(cmds)
     for name, aliases in COMMAND_ALIASES.items():
         assert cmds[name] == aliases, name
         assert len(aliases) == 1, (name, aliases)
         alias = next(iter(aliases))
-        assert alias.startswith("QQ"), alias
+        assert alias.startswith("看门狗"), alias
         assert any("\u4e00" <= ch <= "\u9fff" for ch in alias)
-    assert cmds["wd_status"] == {"QQ状态"}
-    assert cmds["wd_help"] == {"QQ帮助"}
+    assert cmds["wd_status"] == {"看门狗状态"}
+    assert cmds["wd_help"] == {"看门狗帮助"}
 
 
 def test_alias_map_covers_all_wd_commands() -> None:
