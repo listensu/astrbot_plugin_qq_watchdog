@@ -81,7 +81,12 @@
     },
     "channel_order": {
       "description": "Channel priority (failover order)",
-      "hint": "With sequential mode, channels are tried top-down and stop at the first success. email=mail, webhook=Webhook, platform=chat session."
+      "hint": "With sequential mode, channels are tried top-down and stop at the first success. email=mail, webhook=Webhook, platform=chat session.",
+      "labels": [
+        "Email",
+        "Webhook",
+        "Chat session"
+      ]
     },
     "dispatch_mode": {
       "description": "Dispatch strategy",
@@ -105,7 +110,12 @@
     },
     "escalate_channels": {
       "description": "Escalation channels",
-      "hint": "Channels used for escalation notices; leave empty to use all enabled channels."
+      "hint": "Channels used for escalation notices; leave empty to use all enabled channels.",
+      "labels": [
+        "Email",
+        "Webhook",
+        "Chat session"
+      ]
     },
     "escalate_stages": {
       "description": "Multi-stage escalation chain (optional)",

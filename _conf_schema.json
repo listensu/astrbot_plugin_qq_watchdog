@@ -116,6 +116,7 @@
   "channel_order": {
     "description": "渠道优先级（按顺序降级）",
     "type": "list",
+    "render_type": "checkbox",
     "default": ["email", "webhook", "platform"],
     "options": ["email", "webhook", "platform"],
     "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。email=邮件，webhook=Webhook，platform=平台会话。"
@@ -162,6 +163,7 @@
   "escalate_channels": {
     "description": "升级通知渠道",
     "type": "list",
+    "render_type": "checkbox",
     "default": ["webhook", "platform"],
     "options": ["email", "webhook", "platform"],
     "hint": "发升级通知时使用的渠道；留空=全部已启用渠道。",

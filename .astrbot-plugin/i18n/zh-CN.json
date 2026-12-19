@@ -81,7 +81,12 @@
     },
     "channel_order": {
       "description": "渠道优先级（按顺序降级）",
-      "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。email=邮件，webhook=Webhook，platform=平台会话。"
+      "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。email=邮件，webhook=Webhook，platform=平台会话。",
+      "labels": [
+        "邮件",
+        "Webhook",
+        "平台会话"
+      ]
     },
     "dispatch_mode": {
       "description": "分发策略",
@@ -105,7 +110,12 @@
     },
     "escalate_channels": {
       "description": "升级通知渠道",
-      "hint": "发升级通知时使用的渠道；留空=全部已启用渠道。"
+      "hint": "发升级通知时使用的渠道；留空=全部已启用渠道。",
+      "labels": [
+        "邮件",
+        "Webhook",
+        "平台会话"
+      ]
     },
     "escalate_stages": {
       "description": "多级升级链（可选）",
