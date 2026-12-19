@@ -138,10 +138,21 @@ class WatchStore:
         data["stats"] = stats if isinstance(stats, dict) else {}
         self.save(data)
 
+    def get_states(self) -> dict[str, Any]:
+        """读取多目标状态快照表（target -> snapshot）。"""
+        states = self.load().get("states")
+        return states if isinstance(states, dict) else {}
+
+    def set_states(self, states: dict[str, Any]) -> None:
+        data = self.load()
+        data["states"] = states if isinstance(states, dict) else {}
+        self.save(data)
+
     @staticmethod
     def _empty() -> dict[str, Any]:
         return {
             "state": {},
+            "states": {},
             "bindings": {},
             "events": [],
             "undelivered": [],

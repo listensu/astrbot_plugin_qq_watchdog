@@ -1,12 +1,24 @@
-"""B 类渠道：通用 Webhook（httpx POST JSON，P2）。
+"""B 类渠道：Webhook（httpx POST JSON）。
 
-预留给外部告警系统（钉钉/飞书自定义机器人、企业微信机器人、自建服务）。
-secret 只作为可选请求头，不写日志（§11）。
+支持通用 JSON 与常见群机器人预设（webhook_type）：
+    * generic  —— 通用：POST {"title": ..., "text": ...}；secret 作为 Bearer 头
+    * wecom    —— 企业微信群机器人：{"msgtype":"text","text":{"content":...}}
+    * dingtalk —— 钉钉自定义机器人：{"msgtype":"text","text":{"content":...}}；
+                  secret 非空时在 URL 追加 timestamp + sign（HMAC-SHA256）
+    * feishu   —— 飞书自定义机器人：{"msg_type":"text","content":{"text":...}}；
+                  secret 非空时在 body 追加 timestamp + sign（HMAC-SHA256）
+
+secret 只用于签名，不写日志。
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import hmac
+import time
+import urllib.parse
 from typing import Any
 
 import httpx
@@ -14,37 +26,95 @@ from astrbot.api import logger
 
 from .base import BaseNotifier
 
+WEBHOOK_TYPES = ("generic", "wecom", "dingtalk", "feishu")
+
+
+def _content(title: str, text: str) -> str:
+    """把标题与正文拼成一条纯文本（部分平台文本上限约 2048 字节）。"""
+    return f"{title}\n{text}" if title else text
+
 
 class WebhookNotifier(BaseNotifier):
-    """向指定 URL POST 一段 JSON 告警。
-
-    payload 形如 {"title": ..., "text": ...}，兼容大多数自定义机器人；
-    如目标需要特定结构，可在集成测试中调整。
-    """
+    """按渠道类型向 Webhook URL POST 告警。"""
 
     def __init__(
         self,
         url: str,
         secret: str = "",
         timeout: float = 10.0,
+        webhook_type: str = "generic",
     ) -> None:
         super().__init__(name="webhook")
         self.url = (url or "").strip()
         self.secret = secret  # 不写日志
         self.timeout = max(0.1, float(timeout))
+        kind = str(webhook_type or "generic").strip().lower()
+        self.webhook_type = kind if kind in WEBHOOK_TYPES else "generic"
+
+    def build_request(
+        self,
+        title: str,
+        text: str,
+        *,
+        now: float | None = None,
+    ) -> tuple[str, dict[str, Any], dict[str, str]]:
+        """按渠道类型构造 (url, json_body, headers)；签名参数已并入 URL 或 body。"""
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        ts = int(time.time() if now is None else now)
+        content = _content(title, text)
+
+        if self.webhook_type == "wecom":
+            # 企业微信群机器人：单条 text 内容上限 2048 字节，留余量截断。
+            return (
+                self.url,
+                {"msgtype": "text", "text": {"content": content[:2000]}},
+                headers,
+            )
+
+        if self.webhook_type == "dingtalk":
+            url = self.url
+            if self.secret:
+                string_to_sign = f"{ts}\n{self.secret}"
+                digest = hmac.new(
+                    self.secret.encode("utf-8"),
+                    string_to_sign.encode("utf-8"),
+                    hashlib.sha256,
+                ).digest()
+                sign = urllib.parse.quote_plus(base64.b64encode(digest).decode("utf-8"))
+                sep = "&" if "?" in url else "?"
+                url = f"{url}{sep}timestamp={ts}&sign={sign}"
+            return url, {"msgtype": "text", "text": {"content": content}}, headers
+
+        if self.webhook_type == "feishu":
+            body: dict[str, Any] = {
+                "msg_type": "text",
+                "content": {"text": content},
+            }
+            if self.secret:
+                # 飞书签名：以 "timestamp\nsecret" 作为 HMAC 密钥、空消息做 SHA256。
+                string_to_sign = f"{ts}\n{self.secret}"
+                digest = hmac.new(
+                    string_to_sign.encode("utf-8"),
+                    digestmod=hashlib.sha256,
+                ).digest()
+                body["timestamp"] = str(ts)
+                body["sign"] = base64.b64encode(digest).decode("utf-8")
+            return self.url, body, headers
+
+        # generic：通用 JSON；secret 作为 Bearer 头。
+        if self.secret:
+            headers["Authorization"] = f"Bearer {self.secret}"
+        return self.url, {"title": title, "text": text}, headers
 
     async def send(self, title: str, text: str) -> bool:
         if not self.url:
             logger.warning("[webhook] URL 为空，跳过")
             return False
-        headers: dict[str, str] = {"Content-Type": "application/json"}
-        if self.secret:
-            headers["Authorization"] = f"Bearer {self.secret}"
-        payload: dict[str, Any] = {"title": title, "text": text}
+        url, payload, headers = self.build_request(title, text)
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 resp = await asyncio.wait_for(
-                    client.post(self.url, json=payload, headers=headers),
+                    client.post(url, json=payload, headers=headers),
                     timeout=self.timeout,
                 )
             ok = 200 <= resp.status_code < 300

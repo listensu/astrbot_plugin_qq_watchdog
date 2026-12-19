@@ -258,7 +258,8 @@ def test_transition_stats_accumulate_and_stats_command(tmp_path, monkeypatch) ->
     )
     today = _day_key(time.time())
     assert p.sm.snapshot.offline_since > 0
-    assert p.store.get_stats()["days"][today]["offline_count"] == 1
+    bucket = p.store.get_stats()["targets"][p._primary_target]
+    assert bucket["days"][today]["offline_count"] == 1
 
     p.sm.snapshot.offline_since = time.time() - 120
     dur = p._record_transition_stats(
@@ -266,7 +267,7 @@ def test_transition_stats_accumulate_and_stats_command(tmp_path, monkeypatch) ->
     )
     assert 118 <= dur <= 125
     assert p.sm.snapshot.offline_since == 0.0
-    day = p.store.get_stats()["days"][today]
+    day = p.store.get_stats()["targets"][p._primary_target]["days"][today]
     assert day["recover_count"] == 1
     assert day["max_offline_seconds"] >= 118
 
@@ -370,7 +371,7 @@ def test_run_probe_cycle_repeat_alert_once_per_interval(tmp_path, monkeypatch) -
     p.probe = FakeProbe(ok=False)
     emits: list[str] = []
 
-    async def fake_emit(ev: str) -> None:
+    async def fake_emit(ev: str, **kwargs) -> None:
         emits.append(ev)
 
     monkeypatch.setattr(p, "_emit_alert", fake_emit)
@@ -398,7 +399,7 @@ def test_run_probe_cycle_no_repeat_when_disabled(tmp_path, monkeypatch) -> None:
     p.probe = FakeProbe(ok=False)
     emits: list[str] = []
 
-    async def fake_emit(ev: str) -> None:
+    async def fake_emit(ev: str, **kwargs) -> None:
         emits.append(ev)
 
     monkeypatch.setattr(p, "_emit_alert", fake_emit)
@@ -448,8 +449,10 @@ def test_wd_help_lists_new_commands(tmp_path, monkeypatch) -> None:
         "/wd_resend",
         "/wd_history",
         "/wd_stats",
+        "/wd_list",
         "/看门狗状态",
         "/看门狗统计",
         "/看门狗帮助",
+        "/看门狗列表",
     ):
         assert cmd in text

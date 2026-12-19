@@ -54,6 +54,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "启用：{enabled}\n"
             "被监控端：{target}\n"
             "当前状态：{state}\n"
+            "目标状态：{targets}\n"
             "连续失败/成功：{fail}/{ok}\n"
             "最近探活：{last_probe}\n"
             "最近告警：{last_alert}\n"
@@ -76,6 +77,11 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_probe_ok": "在线",
         "cmd_probe_fail": "离线（未能确认在线）",
         "cmd_probe_note": "本次仅诊断，不改变监控状态、不触发告警。",
+        "cmd_probe_unknown_target": "未知目标：{target}。可用目标：{targets}",
+        "cmd_list_empty": "当前没有已加载的平台实例。",
+        "cmd_list_header": "可用平台实例（watch_target={target} → 解析为 {resolved}）：",
+        "cmd_list_line": "- {id}（适配器 {name}）{mark}",
+        "cmd_list_current": "  ← 当前监控",
         "cmd_bind_ok": "已将当前会话绑定为渠道 {channel} 的告警目标。",
         "cmd_bind_unknown": "未知渠道：{channel}。可用：{channels}",
         "cmd_test_start": "正在向 {channels} 发送测试告警…",
@@ -100,13 +106,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "undelivered_saved": "告警未能送达，已本地记录。",
         "cmd_history_empty": "暂无掉线/恢复记录。",
         "cmd_history_header": "QQ 看门狗 · 最近事件（最多 {n} 条，最新在前）\n",
-        "cmd_history_line": "{time}  {state}{duration}  [{method}] {reason}",
+        "cmd_history_line": "{time}  {target}  {state}{duration}  [{method}] {reason}",
         "cmd_history_duration": "（离线 {duration}）",
         "state_online": "恢复在线",
         "state_offline": "掉线",
         "state_recovering": "恢复中",
         "state_suspect": "可疑",
         "cmd_stats_header": "QQ 看门狗 · 掉线统计\n",
+        "cmd_stats_target": "【{target}】\n",
         "cmd_stats_today": "今日：掉线 {offline} 次，累计离线 {offline_time}\n",
         "cmd_stats_week": (
             "近 7 天：掉线 {offline} 次，累计离线 {offline_time}，"
@@ -159,6 +166,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Enabled: {enabled}\n"
             "Target: {target}\n"
             "State: {state}\n"
+            "Targets: {targets}\n"
             "Fail/OK streak: {fail}/{ok}\n"
             "Last probe: {last_probe}\n"
             "Last alert: {last_alert}\n"
@@ -181,6 +189,11 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_probe_ok": "online",
         "cmd_probe_fail": "offline (could not confirm online)",
         "cmd_probe_note": "Diagnostic only; does not change state or trigger alerts.",
+        "cmd_probe_unknown_target": "Unknown target: {target}. Available: {targets}",
+        "cmd_list_empty": "No platform instance loaded.",
+        "cmd_list_header": "Available platform instances (watch_target={target} -> {resolved}):",
+        "cmd_list_line": "- {id} (adapter {name}){mark}",
+        "cmd_list_current": "  <- current",
         "cmd_bind_ok": "Current session bound to channel {channel}.",
         "cmd_bind_unknown": "Unknown channel: {channel}. Available: {channels}",
         "cmd_test_start": "Sending test alert to: {channels}…",
@@ -205,13 +218,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "undelivered_saved": "Alert could not be delivered; saved locally.",
         "cmd_history_empty": "No offline/recovery events yet.",
         "cmd_history_header": "QQ Watchdog · recent events (up to {n}, newest first)\n",
-        "cmd_history_line": "{time}  {state}{duration}  [{method}] {reason}",
+        "cmd_history_line": "{time}  {target}  {state}{duration}  [{method}] {reason}",
         "cmd_history_duration": " (offline {duration})",
         "state_online": "recovered",
         "state_offline": "offline",
         "state_recovering": "recovering",
         "state_suspect": "suspect",
         "cmd_stats_header": "QQ Watchdog · outage stats\n",
+        "cmd_stats_target": "[{target}]\n",
         "cmd_stats_today": "Today: {offline} offline event(s), total offline {offline_time}\n",
         "cmd_stats_week": (
             "Last 7 days: {offline} offline event(s), total offline {offline_time}, "

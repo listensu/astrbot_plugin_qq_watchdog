@@ -49,6 +49,11 @@
       "description": "  └ Signing secret (optional)",
       "hint": "Required by some platforms (DingTalk/Lark) for signed requests; leave empty otherwise."
     },
+    "webhook_type": {
+      "description": "  └ Webhook type",
+      "hint": "generic posts a title/text JSON (optional Bearer); wecom/dingtalk/feishu use their group-bot formats and sign automatically when a secret is set.",
+      "labels": ["Generic JSON", "WeCom bot", "DingTalk bot", "Feishu bot"]
+    },
     "platform_enable": {
       "description": "3. Platform session channel: enable",
       "hint": "Send alerts to a chat session. Note: qq_official in v4.30.5 does not support proactive messages; prefer email/Webhook."
@@ -73,9 +78,21 @@
       "description": "Retries per channel",
       "hint": "Max retries when a channel fails."
     },
+    "channel_breaker_threshold": {
+      "description": "Channel breaker threshold (consecutive failures)",
+      "hint": "Skip a channel temporarily after this many consecutive failures and fall back to the next one; 0 disables the breaker."
+    },
+    "channel_breaker_cooldown": {
+      "description": "Channel breaker cooldown (seconds)",
+      "hint": "Skip the tripped channel for this many seconds, then allow one probe attempt (success resets, failure trips again)."
+    },
     "watch_target": {
       "description": "Monitored adapter (type or instance ID)",
       "hint": "Default aiocqhttp (OneBot v11). Enter an adapter type (first instance of that type) or an instance ID from the WebUI bots page; a wrong value causes false offline alerts. Use /wd_probe to verify."
+    },
+    "watch_targets": {
+      "description": "Multi-target watch list (optional)",
+      "hint": "Add multiple instance IDs or adapter type names (one per item); each target gets its own state machine, alerts and stats. Leave empty to watch only watch_target above."
     },
     "enabled": {
       "description": "Enable background monitoring",

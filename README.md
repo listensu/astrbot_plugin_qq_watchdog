@@ -11,12 +11,15 @@
 | 机器人掉线后第一时间知道 | 三种探活方式自动降级：平台实例 `get_status` → 协议端 HTTP `/get_status` → 消息心跳；连续失败 3 次才判掉线 |
 | 别被一次网络抖动吵醒 | 状态机防抖（ONLINE→SUSPECT→OFFLINE→RECOVERING→ONLINE）+ 告警冷却 600s + 静默时段 + `/wd_mute` |
 | 挂了之后确实能收到通知 | 邮件 / Webhook / 平台会话三渠道，按序降级或并行广播，单渠道失败自动重试并切下一个 |
+| 某个渠道老失败别拖累告警 | 渠道熔断：同一渠道连续失败达阈值（默认 3 次）后临时跳过（默认 300s），到期放行一次试探；`/wd_test` 仍可强制验证 |
+| Webhook 直接接群机器人 | `webhook_type` 可选通用 JSON / 企业微信 / 钉钉 / 飞书，后三者按群机器人格式发送；填了 `webhook_secret` 自动加签 |
 | 通知渠道自己也挂了 | 全渠道失败时告警落盘到 `state.json` 的未送达队列，按间隔自动退避重试（最长 24 小时），恢复后优先补发，也可 `/wd_resend` 手动补发，不会丢事件 |
 | 掉线拖很久也不忘提醒 | 配置 `repeat_alert_interval`（默认 0 关闭）：持续离线时每隔该时长再发一次提醒，附已持续离线时长；静默期不补提醒 |
 | 恢复了也告诉我一声 | 连续 2 次成功判恢复，走同一分发器发恢复通知 |
 | 排查「到底是不是真挂了」 | `/wd_probe` 立即跑一次真实探活，输出判定方式、耗时、失败原因、状态机状态与渠道健康 |
 | 想回看掉了多少次、每次多久 | `/wd_history [条数]` 看最近掉线/恢复事件；`/wd_stats` 看今日与近 7 天掉线次数、累计/最长离线、平均恢复耗时；`/wd_status` 显示今日掉线与未送达条数 |
-| 多机器人实例别认错 | `watch_target` 可填适配器类型名或实例 ID，插件自动解析到实际实例；用 `/wd_probe` 核对 |
+| 多机器人实例别认错 / 一起监控 | `watch_target` 可填适配器类型名或实例 ID 并自动解析；`watch_targets` 列表可配多个目标，各自独立状态机、独立告警、独立统计 |
+| 不知道填哪个实例 | `/wd_list` 列出当前已加载的平台实例 ID 与适配器类型，并标出当前监控项；`/wd_probe [目标]` 可单独诊断某个目标 |
 | 配置时不想编辑 JSON | 扁平字段 + 条件显示：打开渠道开关才展开它的参数，授权码字段掩码 |
 | 留下可审计的记录 | `state.json` 存状态快照、最近 100 条事件、未送达队列、按天统计；会话绑定走官方 KV 存储 |
 | 确认自己填的授权码对不对 | 用户输入的值按 MD5 存放为指纹，`/wd_code <值>` 比对，只显示摘要前 8 位、不回显也不落盘原值 |
@@ -73,7 +76,7 @@ data/plugins/astrbot_plugin_qq_watchdog/
 │   ├── platform.py            #   context.send_message（UMO 会话）
 │   ├── email.py               #   SMTP（aiosmtplib，SSL / STARTTLS）
 │   └── webhook.py             #   通用 Webhook（httpx POST JSON）
-└── tests/                    # 73 条单测
+└── tests/                    # 91 条单测
 ```
 
 网页端安装：WebUI → 插件管理 → 上传压缩包，选 `astrbot_plugin_qq_watchdog.zip`（顶层目录为 `astrbot_plugin_qq_watchdog/`，20 个文件），Release 页面挂的是同一份 zip。装完重启 AstrBot 或在 WebUI 里「重载插件」。
@@ -129,9 +132,11 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | `email_use_ssl` | `true` | 开 = SSL(465)；关 = STARTTLS(587)，端口要对应 |
 | `email_username` / `email_password` / `email_sender` / `email_recipients` | 空 | 账号、授权码（掩码）、发件人（留空同账号）、收件人 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` | 关 / 空 / 空 | Webhook 开关、地址、签名密钥 |
+| `webhook_type` | `generic` | `generic` / `wecom` / `dingtalk` / `feishu`；后三者按群机器人格式发送，填了 `webhook_secret` 自动加签 |
 | `platform_enable` / `platform_channel` / `platform_umo` | 关 / `webchat` / 空 | 平台会话开关、目标平台、会话标识 |
 | `channel_order` | `["email","webhook","platform"]` | 按序降级顺序 |
 | `dispatch_mode` / `channel_retries` | `sequential` / 2 | 分发策略、单渠道重试次数 |
+| `channel_breaker_threshold` / `channel_breaker_cooldown` | 3 / 300 | 单渠道连续失败达阈值后熔断跳过（秒）；阈值 0=关闭熔断 |
 
 ### 监控与判定
 
@@ -139,6 +144,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | --- | --- | --- |
 | `enabled` | `true` | 后台监控总开关，也可用 `/wd_on` `/wd_off` |
 | `watch_target` | `aiocqhttp` | 适配器类型名或平台实例 ID；填错会导致误判下线，用 `/wd_probe` 核对解析值 |
+| `watch_targets` | `[]` | 多目标监控列表（可选）：每项一个实例 ID 或适配器类型名，各自独立状态机/告警/统计；非空时覆盖 `watch_target`，首项为主目标 |
 | `probe_interval` / `probe_timeout` | 30 / 5 | 探活周期、单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳兜底超时（秒） |
@@ -169,6 +175,10 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 
 `channel_order` 决定按序降级的顺序（同名自动去重）；`dispatch_mode` 可选 `sequential`（首个成功即停，推荐）/ `parallel`（并行广播）；`channel_retries` 控制单渠道失败重试次数。
 
+**渠道熔断**：单渠道连续失败达到 `channel_breaker_threshold`（默认 3）次后，自动告警会临时跳过该渠道 `channel_breaker_cooldown` 秒（默认 300s），直接降级到下一渠道；到期后放行一次试探，成功清零、失败再次熔断。`/wd_test` 手动测试不受熔断限制。
+
+**Webhook 预设**：`webhook_type=wecom` 企业微信群机器人、`dingtalk` 钉钉自定义机器人（`webhook_secret` 非空时 URL 追加 `timestamp`+`sign`）、`feishu` 飞书自定义机器人（`webhook_secret` 非空时 body 追加 `timestamp`+`sign`），`generic` 维持通用 `{"title","text"}`（`secret` 作 Bearer 头）。
+
 **渠道启用但必填参数缺失**时发送会自动跳过并记 WARNING，`/wd_status` 显示 `⚠️配置不全:...`，`/wd_test` 会直接列出缺失项。全渠道失败时告警落盘到 `state.json` 的未送达队列，不会丢事件。
 
 ## 🔒 安全建议
@@ -193,7 +203,8 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 | 指令（英文 / 中文） | 描述 |
 | --- | --- |
 | `/wd_status` / `/看门狗状态` | 查看被监控端状态、连续失败/成功数、最近探活/告警、今日掉线与离线时长、未送达条数、渠道健康度 |
-| `/wd_probe` / `/看门狗探测` | 立即跑一次真实探活并输出结果（纯诊断，不改状态/不告警） |
+| `/wd_probe [目标]` / `/看门狗探测 [目标]` | 立即对指定（默认主目标）目标跑一次真实探活并输出结果（纯诊断，不改状态/不告警） |
+| `/wd_list` / `/看门狗列表` | 列出当前已加载的平台实例（ID / 适配器类型），标出当前监控项 |
 | `/wd_bind <渠道>` / `/看门狗绑定 <渠道>` | 把当前会话绑定为平台渠道（`qq_official` / `webchat`）的告警目标 |
 | `/wd_test [渠道]` / `/看门狗测试 [渠道]` | 向指定或全部启用渠道发测试告警 |
 | `/wd_mute <分钟>` / `/看门狗静默 <分钟>` | 临时静默 N 分钟（0 取消） |
@@ -223,7 +234,7 @@ AstrBot v4.30.5 的多机器人体系里，`meta.id` 才是实例 ID（如「绘
 
 ```
 data/plugin_data/astrbot_plugin_qq_watchdog/
-└── state.json      # 状态机快照、最近 100 条事件、未送达队列、按天统计、旧版 UMO 绑定
+└── state.json      # 主目标快照 + 多目标快照表（states）、最近 100 条事件、未送达队列、按目标按天统计、旧版 UMO 绑定
 ```
 
 会话绑定等小型键值优先走**官方 KV 存储**（`Star` 继承的 `PluginKVStoreMixin`，key `watchdog.bindings`），首次启动自动迁移旧 `state.json` 中的绑定。输入值的 MD5 指纹存于同一 KV 的 `watchdog.secret_fingerprint`（回退时写 `state.json` 的 `secret_fingerprint`），**只存 32 位摘要、不存原值**。数据存储始终位于 `StarTools.get_data_dir(self.name)` 返回的插件数据目录，**不写插件自身目录**，升级/重装不会覆盖。删掉 `state.json` 等于「忘掉历史状态」，不影响监控继续运行。
@@ -232,12 +243,12 @@ data/plugin_data/astrbot_plugin_qq_watchdog/
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q     # 73 passed
+python -m pytest tests/ -q     # 91 passed
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、配置兼容层、平台实例 ID 解析、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
+单测覆盖状态机防抖/冷却/恢复/静默、分发降级/重试/去重、渠道熔断、Webhook 预设与签名、配置兼容层、平台实例 ID 解析与 `/wd_list`、多目标独立状态机/告警/统计、官方 KV 绑定与 `unique_session` 检测、输入值 MD5 指纹存放与 `/wd_code` 校验、未送达补发（退避/过期/手动/恢复优先）、掉线统计与历史事件、持续离线提醒、中文命令别名注册、i18n/metadata/logo 合规。`main.py` 依赖 astrbot 环境，靠「在真实 AstrBot 里加载一次」验证；安装包另用框架 `_PluginUpdater.inspect_plugin_archive` / `_RepoZipUpdater._resolve_archive_root_dir` 做 zip 校验。
 
 ## ❓ 常见问题
 
@@ -263,6 +274,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 第二梯队扩展：`watch_targets` 多目标监控（各目标独立状态机/告警/统计，`/wd_probe [目标]`、`/wd_status` 显示各目标状态）；Webhook 预设 `webhook_type`（通用/企业微信/钉钉/飞书，填 `webhook_secret` 自动加签）；渠道熔断 `channel_breaker_threshold` / `channel_breaker_cooldown`；新增 `/wd_list` 列出平台实例（归入本版预存，版号不变）。
 - 新增中文命令（统一 `/看门狗` 前缀，避免裸短名冲突）：`/看门狗状态` `/看门狗探测` `/看门狗绑定` `/看门狗测试` `/看门狗静默` `/看门狗补发` `/看门狗历史` `/看门狗统计` `/看门狗指纹` `/看门狗开启` `/看门狗关闭` `/看门狗帮助`（与 `/wd_*` 等价，`/wd_help` 同步列出；归入本版预存，版号不变）。
 - 新增持续离线提醒 `repeat_alert_interval`（默认 0 关闭，按间隔重发并附已持续离线时长）；未送达告警自动退避补发（恢复优先 + `/wd_resend` 手动补发）；新增 `/wd_history`、`/wd_stats` 与 `/wd_status` 今日掉线/未送达条数；修复 `offline_threshold` / `online_threshold` / `alert_cooldown` 未接入状态机的问题（归入本版预存，版号不变）。
 - 平台实例解析提示降噪：后台探活与消息心跳不再每轮重复打印「watch_target 已解析到平台实例」日志，仅在首次解析或目标实例变化时提示一次（归入本版预存，版号不变）。

@@ -5,6 +5,7 @@
     * 单渠道失败重试 channel_retries 次（FR-5.2）。
     * 同一事件去重：一次 dispatch 内每个渠道最多送达一次（FR-5.4）。
     * 全部失败时返回空的成功列表，由调用方落盘"未送达告警"（FR-5.3）。
+    * 可选渠道熔断（ChannelBreaker）：单渠道连续失败达阈值后临时跳过。
 
 分发器不关心渠道具体实现，只依赖 BaseNotifier.send，便于单元测试。
 """
@@ -12,7 +13,9 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
 
 from astrbot.api import logger
 
@@ -25,10 +28,56 @@ class DispatchResult:
 
     delivered: list[str]  # 送达成功的渠道 name
     failed: list[str]  # 尝试过但失败的渠道 name
+    skipped: list[str] = field(default_factory=list)  # 熔断跳过、未尝试的渠道 name
 
     @property
     def ok(self) -> bool:
         return bool(self.delivered)
+
+
+class ChannelBreaker:
+    """渠道熔断器（内存态）：单渠道连续失败达阈值后临时跳过。
+
+    * ``threshold <= 0`` 或 ``cooldown <= 0`` 时禁用（永不跳过）。
+    * 连续失败达到 threshold 次 → 打开熔断 ``cooldown`` 秒；
+    * 冷却到期后放行一次试探：成功则清零，失败则再次熔断。
+    """
+
+    def __init__(
+        self,
+        threshold: int = 3,
+        cooldown: int = 300,
+        now_fn: Callable[[], float] | None = None,
+    ) -> None:
+        self.threshold = max(0, int(threshold))
+        self.cooldown = max(0, int(cooldown))
+        self._now = now_fn or time.time
+        self._state: dict[str, dict[str, float]] = {}
+
+    def enabled(self) -> bool:
+        return self.threshold > 0 and self.cooldown > 0
+
+    def should_skip(self, name: str) -> bool:
+        """该渠道当前是否处于熔断期（应跳过）。"""
+        if not self.enabled():
+            return False
+        st = self._state.get(name)
+        return bool(st and float(st.get("open_until", 0.0)) > float(self._now()))
+
+    def record_success(self, name: str) -> None:
+        self._state.pop(name, None)
+
+    def record_failure(self, name: str) -> None:
+        if not self.enabled():
+            return
+        st = self._state.setdefault(name, {"failures": 0.0, "open_until": 0.0})
+        st["failures"] = float(st.get("failures", 0.0)) + 1.0
+        if st["failures"] >= self.threshold:
+            st["open_until"] = float(self._now()) + self.cooldown
+
+    def snapshot(self) -> dict[str, Any]:
+        """返回当前熔断状态副本（供测试/诊断）。"""
+        return {name: dict(st) for name, st in self._state.items()}
 
 
 async def _send_with_retry(
@@ -64,6 +113,7 @@ async def dispatch(
     *,
     mode: str = "sequential",
     retries: int = 2,
+    breaker: ChannelBreaker | None = None,
 ) -> DispatchResult:
     """把一条告警分发给渠道列表。
 
@@ -73,9 +123,10 @@ async def dispatch(
         text: 正文。
         mode: 'sequential' 按序降级（首个成功即停）或 'parallel' 并行广播。
         retries: 单渠道失败重试次数。
+        breaker: 可选的渠道熔断器；熔断中的渠道直接跳过（记入 skipped）。
 
     Returns:
-        DispatchResult，含送达/失败渠道名。
+        DispatchResult，含送达/失败/熔断跳过的渠道名。
     """
     # 去重（FR-5.4）：同名渠道只保留第一个。
     seen: set[str] = set()
@@ -87,27 +138,49 @@ async def dispatch(
         unique.append(n)
 
     if not unique:
-        return DispatchResult(delivered=[], failed=[])
+        return DispatchResult(delivered=[], failed=[], skipped=[])
+
+    async def _try(n: BaseNotifier) -> bool:
+        ok = await _send_with_retry(n, title, text, retries)
+        if breaker is not None:
+            if ok:
+                breaker.record_success(n.name)
+            else:
+                breaker.record_failure(n.name)
+        return ok
 
     if mode == "parallel":
+        active: list[BaseNotifier] = []
+        skipped: list[str] = []
+        for n in unique:
+            if breaker is not None and breaker.should_skip(n.name):
+                logger.warning("[dispatch] 渠道 %s 处于熔断期，跳过", n.name)
+                skipped.append(n.name)
+            else:
+                active.append(n)
         results = await asyncio.gather(
-            *(_send_with_retry(n, title, text, retries) for n in unique),
+            *(_try(n) for n in active),
             return_exceptions=True,
         )
         delivered = [
             n.name
-            for n, r in zip(unique, results)
+            for n, r in zip(active, results)
             if r is True  # type: ignore[comparison-overlap]
         ]
-        failed = [n.name for n, r in zip(unique, results) if r is not True]  # type: ignore[comparison-overlap]
-        return DispatchResult(delivered=delivered, failed=failed)
+        failed = [n.name for n, r in zip(active, results) if r is not True]  # type: ignore[comparison-overlap]
+        return DispatchResult(delivered=delivered, failed=failed, skipped=skipped)
 
     # 默认按序降级。
-    delivered: list[str] = []
-    failed: list[str] = []
+    delivered = []
+    failed = []
+    skipped = []
     for n in unique:
-        if await _send_with_retry(n, title, text, retries):
+        if breaker is not None and breaker.should_skip(n.name):
+            logger.warning("[dispatch] 渠道 %s 处于熔断期，跳过", n.name)
+            skipped.append(n.name)
+            continue
+        if await _try(n):
             delivered.append(n.name)
             break  # 按序降级：首个成功即停止
         failed.append(n.name)
-    return DispatchResult(delivered=delivered, failed=failed)
+    return DispatchResult(delivered=delivered, failed=failed, skipped=skipped)

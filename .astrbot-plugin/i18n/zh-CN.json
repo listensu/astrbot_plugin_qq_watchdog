@@ -49,6 +49,11 @@
       "description": "　└ 签名密钥（可留空）",
       "hint": "部分平台(钉钉/飞书)需要加签密钥；不需要则留空。"
     },
+    "webhook_type": {
+      "description": "　└ Webhook 类型",
+      "hint": "generic=发送 title/text JSON 并可带 Bearer 头；wecom/dingtalk/feishu 按对应群机器人格式发送，填了签名密钥会自动加签。",
+      "labels": ["通用 JSON", "企业微信机器人", "钉钉机器人", "飞书机器人"]
+    },
     "platform_enable": {
       "description": "③ 平台会话渠道：启用开关",
       "hint": "把告警发到某个会话。注意：v4.30.5 的 qq_official 不支持主动消息，建议优先用邮件/Webhook。"
@@ -73,9 +78,21 @@
       "description": "单渠道失败重试次数",
       "hint": "某渠道发送失败时最多重试几次。"
     },
+    "channel_breaker_threshold": {
+      "description": "渠道熔断阈值（连续失败次数）",
+      "hint": "同一渠道连续失败达到此次数后临时跳过它、直接降级到下一渠道；0=关闭熔断。"
+    },
+    "channel_breaker_cooldown": {
+      "description": "渠道熔断时长（秒）",
+      "hint": "熔断后跳过该渠道的秒数；到期放行一次试探，成功恢复、失败再次熔断。"
+    },
     "watch_target": {
       "description": "被监控端（适配器类型或机器人实例 ID）",
       "hint": "默认 aiocqhttp(OneBot v11)。可填适配器类型名(自动选中该类型第一个机器人)，也可填 WebUI 机器人页里的实例 ID(如「绘梨衣」)；填错会导致误判下线，用 /wd_probe 可核对实际解析值。"
+    },
+    "watch_targets": {
+      "description": "多目标监控列表（可选）",
+      "hint": "填写多个实例 ID 或适配器类型名（每项一条），各目标独立状态机、独立告警与统计；留空则只监控上面的 watch_target。"
     },
     "enabled": {
       "description": "启用后台监控",
