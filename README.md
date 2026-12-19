@@ -98,16 +98,23 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 145 passed
+python -m pytest tests/ -q          # 156 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
 
-CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/调度）、`probe.py`（探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
+CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
 
 ## 📜 更新日志
 
-当前版本：`1.3.0`（2026-12-19，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases)）
+当前版本：`1.3.1`（2026-12-19，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
+
+- **性能优化**：状态文件改紧凑 JSON 并加内存缓存、按周期刷盘（`state.json` 体积约省 31%，巡检期磁盘 I/O 大幅下降）；统计自动清理失效目标桶与过期天数据。
+- **依赖精简**：移除未使用的 `aiohttp`，仅保留 `httpx` / `aiosmtplib`，安装更轻。
+- **结构优化**：`main.py` 拆分为 `utils.py` + 配置/巡检/告警/看板四个 Mixin（行为不变，单文件 -65%），并新增命令绑定回归测试防止拆分导致命令静默失效。
+- **文档**：新增问题反馈渠道（Issues / QQ 群）。
+
+### 历史版本（1.3.0）
 
 - **告警链路（推荐用法）**：默认「官方机器人平台会话优先 → 邮件 → Webhook 兜底」。监控 aiocqhttp 掉线时，告警从官方机器人（`qq_official`）独立连接发出，不再依赖已断开的被监控端；渠道默认顺序改为 `platform → email → webhook`。
 - **开箱最优默认值**：持续离线提醒 1800 秒（每 30 分钟一次，附已离线时长）、抖动抑制窗口 300 秒（5 分钟内 3 次抖动只报一条）、夜间静默 `23:00-07:00`（紧急升级告警不受限）、升级渠道与启用渠道对齐。
@@ -115,7 +122,13 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 - **完善监控与告警**：多目标与通用服务（HTTP/TCP）探活、每日摘要、抖动抑制、多级升级链、多目标聚合、ACK、持续离线提醒、未送达自动退避补发、群事件检测、账号登录态/群活跃度检查、告警按钮与自定义模板。
 - **渠道增强**：渠道熔断与重试、Webhook 12 种预设、模板占位符校验与 `/wd_check` 配置自检（含 QQ 官方群会话缓存检查）、`/wd_export` 脱敏导出、Prometheus `/metrics`。
 - **指令与配置**：新增中文 `/看门狗*` 命令别名、`/wd_history` `/wd_stats` `/wd_report` `/wd_list` `/wd_diag`；配置中英文 i18n、扁平字段条件显示、渠道多选内联复选框。
-- **工程化**：145 条单测、ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流。
+- **工程化**：ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流；打包强制 LF 行尾与固定 zip 时间戳，本地与 CI 产物字节一致。
+
+## 📮 问题反馈
+
+有问题请发 [Issues](https://github.com/listensu/astrbot_plugin_qq_watchdog/issues) 或者加群：
+
+- QQ 群：[点击链接加入群聊【推送测试群】](https://qm.qq.com/q/lI9hEhZWfe)
 
 ## 📄 许可证
 
