@@ -35,6 +35,14 @@ WHITELIST = [
     "views/status/index.html",
 ]
 
+# 二进制原样写入；其余按文本强制 LF，保证 Windows 本地打包与 CI（Linux）产物字节一致。
+BINARY_FILES = {"logo.png"}
+
+
+def _to_lf(data: bytes) -> bytes:
+    """统一行尾为 LF（先归一 CRLF/CR，避免混用时重复转换）。"""
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
 
 def build(out_path: pathlib.Path) -> pathlib.Path:
     if len(set(WHITELIST)) != len(WHITELIST):
@@ -46,7 +54,16 @@ def build(out_path: pathlib.Path) -> pathlib.Path:
     tmp = out_path.with_name(out_path.name + ".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
         for rel in WHITELIST:
-            zf.write(ROOT / rel, f"{PLUGIN_NAME}/{rel}")
+            payload = (ROOT / rel).read_bytes()
+            if rel not in BINARY_FILES:
+                payload = _to_lf(payload)
+            # 固定时间戳，避免本机打包与 CI 因 mtime 不同导致 zip 字节差异。
+            info = zipfile.ZipInfo(
+                f"{PLUGIN_NAME}/{rel}", date_time=(1980, 1, 1, 0, 0, 0)
+            )
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, payload)
     tmp.replace(out_path)
     return out_path
 
