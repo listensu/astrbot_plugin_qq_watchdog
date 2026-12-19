@@ -1,4 +1,4 @@
-"""中文命令别名注册检查：每个 /wd_* 都注册了简短中文名，并保留 /看门狗* 兼容别名。"""
+"""中文命令别名注册检查：每个 /wd_* 都注册了 /QQ* 中文别名（避免裸短名冲突）。"""
 
 from __future__ import annotations
 
@@ -25,21 +25,18 @@ def _registered_aliases() -> dict[str, set[str]]:
     return found
 
 
-def test_every_wd_command_registers_short_and_compat_chinese_alias() -> None:
-    """每个 /wd_* 都有简短中文名（不带「看门狗」），且保留旧 /看门狗* 兼容别名。"""
+def test_every_wd_command_registers_qq_prefixed_chinese_alias() -> None:
+    """每个 /wd_* 都有且只有一个 /QQ* 中文别名；不再使用裸短名或「看门狗」前缀。"""
     cmds = _registered_aliases()
     assert set(COMMAND_ALIASES) <= set(cmds), set(COMMAND_ALIASES) - set(cmds)
     for name, aliases in COMMAND_ALIASES.items():
         assert cmds[name] == aliases, name
-        short = {a for a in aliases if not a.startswith("看门狗")}
-        compat = {a for a in aliases if a.startswith("看门狗")}
-        assert len(short) == 1, (name, aliases)
-        short_name = next(iter(short))
-        assert compat == {"看门狗" + short_name}, (name, aliases)
-        for alias in aliases:
-            assert any("\u4e00" <= ch <= "\u9fff" for ch in alias)
-    assert "状态" in cmds["wd_status"] and "看门狗状态" in cmds["wd_status"]
-    assert "帮助" in cmds["wd_help"] and "看门狗帮助" in cmds["wd_help"]
+        assert len(aliases) == 1, (name, aliases)
+        alias = next(iter(aliases))
+        assert alias.startswith("QQ"), alias
+        assert any("\u4e00" <= ch <= "\u9fff" for ch in alias)
+    assert cmds["wd_status"] == {"QQ状态"}
+    assert cmds["wd_help"] == {"QQ帮助"}
 
 
 def test_alias_map_covers_all_wd_commands() -> None:

@@ -448,9 +448,8 @@ def test_wd_help_lists_new_commands(tmp_path, monkeypatch) -> None:
         "/wd_resend",
         "/wd_history",
         "/wd_stats",
-        "/状态",
-        "/统计",
-        "/帮助",
-        "看门狗",
+        "/QQ状态",
+        "/QQ统计",
+        "/QQ帮助",
     ):
         assert cmd in text
