@@ -2,11 +2,16 @@
 
 通过 context.send_message(umo, MessageChain) 投递到 /wd_bind 绑定的会话。
 
-重要限制（已核实 AstrBot v4.30.5 源码）：
-    context.send_message 的 docstring 明确写 "qq_official(QQ 官方 API 平台)
-    不支持此方法"。因此 qq_official / qq_official_webhook 作为告警渠道时，
-    主动推送很可能失败——本渠道会如实返回 False 并记录原因，由分发器降级到
-    其他渠道。这属于需求 §11 提到的"平台主动消息限制"，需在集成测试重点验证。
+AstrBot v4.30.5 能力核实（qqofficial_platform_adapter.py / qo_webhook_adapter.py）：
+    * qq_official 与 qq_official_webhook 均实现 send_by_session，且
+      meta().support_proactive_message = True（context.send_message 的旧 docstring
+      "不支持此方法" 已过时）。
+    * 私聊（FriendMessage / C2C）可直接主动推送。
+    * 群聊（GroupMessage）需适配器先收到过该群消息以缓存 scene="group" /
+      msg_id，否则适配器会记 WARNING 并跳过；且受 QQ 开放平台主动消息权限与配额限制。
+    * context.send_message 的 bool 返回值只代表"找到匹配平台"，适配器因缺
+      msg_id 跳过时仍可能返回 True，因此群聊务必用 /wd_test platform 实测，
+      并保留邮件/Webhook 兜底。
 """
 
 from __future__ import annotations
@@ -96,7 +101,7 @@ class PlatformNotifier(BaseNotifier):
             )
             if not sent:
                 logger.warning(
-                    "[%s] send_message 返回 False（平台不支持主动消息或 UMO 失效）",
+                    "[%s] send_message 返回 False（平台未加载、UMO 无法匹配或发送失败）",
                     self.name,
                 )
             return bool(sent)

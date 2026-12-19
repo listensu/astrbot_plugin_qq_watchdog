@@ -69,11 +69,11 @@
     },
     "platform_enable": {
       "description": "3. Platform session channel: enable",
-      "hint": "Send alerts to a chat session. Note: qq_official in v4.30.5 does not support proactive messages; prefer email/Webhook."
+      "hint": "Send alerts to a chat session. qq_official (official QQ bot) supports proactive messages since v4.30.5: private chats work directly; group chats require the bot to have received a message in that group first and are subject to official proactive-message permissions/quotas. Keep email/Webhook as fallback and verify with /wd_test platform."
     },
     "platform_channel": {
       "description": "  └ Target platform",
-      "hint": "webchat (WebUI chat) or qq_official (official QQ, proactive messages limited)."
+      "hint": "webchat (WebUI chat) or qq_official (official QQ bot; private chat works directly, groups need a prior group message and are quota-limited)."
     },
     "platform_umo": {
       "description": "  └ Session UMO (optional)",

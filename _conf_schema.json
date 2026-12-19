@@ -96,14 +96,14 @@
     "description": "③ 平台会话渠道：启用开关",
     "type": "bool",
     "default": false,
-    "hint": "把告警发到某个会话。注意：v4.30.5 的 qq_official 不支持主动消息，建议优先用邮件/Webhook。"
+    "hint": "把告警发到某个会话。qq_official（官方 QQ 机器人）在 v4.30.5 已支持主动推送：私聊可直接发；群聊需机器人先在该群收到过消息，且受官方主动消息权限/配额限制。建议保留邮件/Webhook 兜底并用 /wd_test platform 验证。"
   },
   "platform_channel": {
     "description": "　└ 目标平台",
     "type": "string",
     "default": "webchat",
     "options": ["webchat", "qq_official"],
-    "hint": "选 webchat(WebUI 聊天)或 qq_official(官方QQ，主动消息受限)。",
+    "hint": "选 webchat(WebUI 聊天)或 qq_official(官方 QQ 机器人；私聊可直接推送，群聊需先收到过群消息且受官方主动消息配额限制)。",
     "condition": { "platform_enable": true }
   },
   "platform_umo": {

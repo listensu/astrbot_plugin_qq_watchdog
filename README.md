@@ -203,7 +203,9 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 | --- | --- | --- |
 | 邮件（推荐） | SMTP 服务器、端口、邮箱账号、授权码、收件人 | SSL 用 465，STARTTLS 用 587；授权码自动掩码，不是登录密码 |
 | Webhook | 地址 | 可对接企业微信/钉钉/飞书机器人或任意接收 POST JSON 的服务；签名密钥可选 |
-| 平台会话 | 目标平台 + UMO（或用 `/wd_bind` 绑定） | v4.30.5 的 `qq_official` **不支持主动消息**，优先选 `webchat` |
+| 平台会话 | 目标平台 + UMO（或用 `/wd_bind` 绑定） | `webchat` 与 `qq_official` 均可用；v4.30.5 的 `qq_official` 已支持主动推送（私聊直接可推；群聊需先收到过该群消息并受官方主动消息配额限制），见下方说明 |
+
+**平台会话与 QQ 官方机器人**：AstrBot v4.30.5 的 `qq_official` / `qq_official_webhook` 适配器已实现主动推送（`send_by_session`，`meta().support_proactive_message=True`）。私聊（C2C）可直接推送；群聊需要机器人先在该群收到过消息（适配器缓存 `scene="group"` / `msg_id`），否则适配器会跳过发送；群主动推送还受 QQ 开放平台对该机器人的主动消息权限与配额限制。另外 `context.send_message()` 的返回值只表示“找到匹配平台”，适配器跳过时仍可能返回 True，因此请用 `/wd_test platform` 实测送达，并保留邮件/Webhook 作为兜底渠道。
 
 `channel_order` 决定按序降级的顺序（同名自动去重）；`dispatch_mode` 可选 `sequential`（首个成功即停，推荐）/ `parallel`（并行广播）；`channel_retries` 控制单渠道失败重试次数。
 
@@ -217,7 +219,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置。配置采用**扁平�
 
 1. **别把 `admins_only` 关掉**，除非你确定群里没有乐子人——`/wd_off` 可以直接停掉监控。
 2. 邮件授权码在 WebUI 掩码显示，但**明文保存在框架配置文件** `data/config/astrbot_plugin_qq_watchdog_config.json`；提交仓库或截图前先检查。
-3. **不要把 `qq_official` 当唯一告警渠道**：已核实 v4.30.5 的 `context.send_message` 不支持该平台的主动消息，会返回失败并触发降级。至少配一个邮件或 Webhook。
+3. **不要只配平台会话一个渠道**：`qq_official` 群主动推送需要已缓存群消息场景且受官方配额限制，`context.send_message()` 在适配器跳过时仍可能返回 True，插件无法感知。至少配一个邮件或 Webhook 兜底，并用 `/wd_test platform` 实测。
 4. 收件人先填自己的邮箱测试，再扩散；告警模板里不要贴敏感信息。
 5. 全渠道失败会落盘未送达告警，定期检查 `state.json` 的 `undelivered` 队列。
 6. 插件自身持久化只保留授权码的 MD5 指纹（`watchdog.secret_fingerprint`），不写原值；但**框架配置文件里的明文授权码由 `AstrBotConfig.save_config()` 决定，插件无法加密**，提交仓库或截图前请自行检查。`secret: true` 只是 WebUI 显示掩码。
@@ -314,6 +316,7 @@ python -m ruff format --check .
 
 当前版本：1.2.0
 
+- 文档更正：复核 AstrBot v4.30.5 源码，`qq_official` / `qq_official_webhook` 已支持主动推送（私聊可直接发；群聊需先收到过群消息并受官方主动消息权限/配额限制），修正 README、配置提示与通知器注释中的旧结论（归入本版预存，版号不变）。
 - 第四轮扩展：每日定时摘要（`daily_summary_enable` / `daily_summary_time`）；抖动抑制（`flap_window` / `flap_hits`）；多级升级链（`escalate_stages`）；通用服务探活（`service_targets`，HTTP/TCP）；群事件检测（`check_group_events`：被移出群/被禁言）；更多推送预设（Discord/Slack/Telegram/Gotify/ntfy）；告警模板按事件定制（`repeat_template` / `escalate_template` / `flap_template` / `aggregate_template`）与占位符校验；`/wd_check` 配置自检；`/wd_export` 脱敏备份；Prometheus `/metrics` 指标端点；WebUI 状态看板操作按钮（`POST dashboard`）；CI 增加 mypy 与覆盖率门槛（归入本版预存，版号不变）。
 - 第三/第二梯队完成：ACK 确认与未确认升级链（`/wd_ack` + `escalate_after`/`escalate_channels`）、多目标同时掉线/恢复聚合（`aggregate_alerts`）、可用率报告 `/wd_report`、脱敏诊断包 `/wd_diag`、静默规则增强（多段/`quiet_weekdays`/`quiet_dates`）、账号登录态与群活跃度探活（`check_login_info`/`watch_groups`/`group_idle_timeout`）、告警按钮交互、WebUI 状态看板视图（`views/status`）、个人推送预设（Bark/PushPlus/Server酱）、命令回复按会话语言、GitHub Actions CI/Release 工作流（归入本版预存，版号不变）。
 - 第二梯队扩展：`watch_targets` 多目标监控（各目标独立状态机/告警/统计，`/wd_probe [目标]`、`/wd_status` 显示各目标状态）；Webhook 预设 `webhook_type`（通用/企业微信/钉钉/飞书，填 `webhook_secret` 自动加签）；渠道熔断 `channel_breaker_threshold` / `channel_breaker_cooldown`；新增 `/wd_list` 列出平台实例（归入本版预存，版号不变）。
