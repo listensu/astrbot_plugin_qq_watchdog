@@ -44,3 +44,25 @@ def test_alias_map_covers_all_wd_commands() -> None:
     cmds = _registered_aliases()
     wd_names = {name for name in cmds if name.startswith("wd_")}
     assert wd_names == set(COMMAND_ALIASES)
+
+
+def test_handlers_bind_to_star_map_entry() -> None:
+    """处理器的 handler_module_path 必须能命中 star_map（框架按此绑定实例）。
+
+    装饰器方法定义在别的模块（例如误移进 mixin）时 handler.__module__ 会变，
+    star_map.get() 拿不到插件 → 运行时命令静默失效。本测试防该回归。
+    """
+    from astrbot.core.star.star import star_map
+    from astrbot.core.star.star_handler import star_handlers_registry
+
+    from astrbot_plugin_qq_watchdog.main import QQWatchdogPlugin
+
+    bound = 0
+    for handler in star_handlers_registry.star_handlers_map.values():
+        if "astrbot_plugin_qq_watchdog" not in (handler.handler_module_path or ""):
+            continue
+        plugin = star_map.get(handler.handler_module_path)
+        assert plugin is not None, handler.handler_module_path
+        assert plugin.star_cls_type is QQWatchdogPlugin
+        bound += 1
+    assert bound >= len(COMMAND_ALIASES)  # 至少覆盖全部命令（+按钮/消息钩子）

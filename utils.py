@@ -1,0 +1,223 @@
+"""纯工具函数（无 AstrBot 依赖），供 main / mixins / store 共用。
+
+从 main.py 抽出，保持行为完全一致；命名沿用原下划线风格，
+以便 main.py 以 `from .utils import ...` 原名重导出。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from datetime import datetime
+from typing import Any
+
+PLUGIN_NAME = "astrbot_plugin_qq_watchdog"
+# 官方 KV 存储（Star 继承的 PluginKVStoreMixin）中绑定记录的 key。
+_KV_BINDINGS_KEY = "watchdog.bindings"
+# 用户输入的敏感值只以 MD5 摘要形式存放，绝不写入原值。
+_KV_SECRET_FP_KEY = "watchdog.secret_fingerprint"
+# 未送达告警队列最长保留时长（秒）：超过后不再补发。
+_UNDELIVERED_TTL = 24 * 3600
+# 统计按天保留天数（掉线/恢复计数与目标桶都按此裁剪）。
+STATS_DAY_RETENTION_DAYS = 60
+# 目标统计桶硬上限：超出后淘汰非活跃的最旧目标，防历史目标堆积。
+MAX_TARGET_BUCKETS = 64
+
+
+def md5_fingerprint(value: str) -> str:
+    """把用户输入的值算成 32 位小写 MD5 摘要；空值返回空串。
+
+    MD5 仅用作"指纹/比对标识"，不是加密也不是安全凭据：
+    SMTP 授权码原值仍由框架配置提供，插件自身落盘只保留该摘要。
+    ``usedforsecurity=False`` 让 FIPS 等禁用 MD5 的环境也能计算指纹。
+    """
+    text = (value or "").strip()
+    if not text:
+        return ""
+    return hashlib.md5(text.encode("utf-8"), usedforsecurity=False).hexdigest()
+
+
+def _now_text() -> str:
+    """本地时区的可读时间，用于告警正文（FR-3.1）。"""
+    return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def _in_quiet_hours(quiet: str, now: datetime | None = None) -> bool:
+    """判断当前是否处于静默时段。
+
+    支持多段（逗号/分号分隔，如 "23:00-07:00,12:00-13:30"）与跨午夜段；
+    格式非法或空串返回 False。
+    """
+    quiet = (quiet or "").strip()
+    if not quiet:
+        return False
+    now = now or datetime.now()
+    cur = now.hour * 60 + now.minute
+    for part in re.split(r"[,，;；]", quiet):
+        part = part.strip()
+        if not part or "-" not in part:
+            continue
+        try:
+            start_s, end_s = [x.strip() for x in part.split("-", 1)]
+            sh, sm = (int(x) for x in start_s.split(":"))
+            eh, em = (int(x) for x in end_s.split(":"))
+            if not (
+                0 <= sh <= 23 and 0 <= eh <= 23 and 0 <= sm <= 59 and 0 <= em <= 59
+            ):
+                continue
+        except (ValueError, AttributeError):
+            continue
+        start = sh * 60 + sm
+        end = eh * 60 + em
+        if start == end:
+            continue
+        if start < end:
+            if start <= cur < end:
+                return True
+        elif cur >= start or cur < end:
+            return True
+    return False
+
+
+def _parse_weekdays(raw: Any) -> set[int]:
+    """把 quiet_weekdays 配置解析成 Python weekday 集合（0=周一）。"""
+    mapping = {
+        "mon": 0,
+        "tue": 1,
+        "wed": 2,
+        "thu": 3,
+        "fri": 4,
+        "sat": 5,
+        "sun": 6,
+        "1": 0,
+        "2": 1,
+        "3": 2,
+        "4": 3,
+        "5": 4,
+        "6": 5,
+        "7": 6,
+    }
+    if isinstance(raw, str):
+        raw = re.split(r"[,，;；\s]+", raw)
+    result: set[int] = set()
+    if isinstance(raw, (list, tuple)):
+        for item in raw:
+            key = str(item).strip().lower()
+            if key in mapping:
+                result.add(mapping[key])
+    return result
+
+
+def _is_quiet_now(
+    quiet_hours: str,
+    weekdays: Any = None,
+    dates: Any = None,
+    now: datetime | None = None,
+) -> bool:
+    """综合静默时段 / 生效星期 / 全天静默日期，判断此刻是否静默。"""
+    now = now or datetime.now()
+    if isinstance(dates, str):
+        dates = re.split(r"[,，;；\s]+", dates)
+    if isinstance(dates, (list, tuple)):
+        date_tokens = {str(x).strip() for x in dates if str(x).strip()}
+        if date_tokens and (
+            now.strftime("%Y-%m-%d") in date_tokens
+            or now.strftime("%m-%d") in date_tokens
+        ):
+            return True
+    days = _parse_weekdays(weekdays)
+    if days and now.weekday() not in days:
+        return False
+    return _in_quiet_hours(quiet_hours, now)
+
+
+def _safe_int(value: Any, default: int) -> int:
+    """宽容地把配置值转成整数；非法值回退默认。"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _day_key(ts: float) -> str:
+    """本地日期键（YYYY-MM-DD），供按天统计使用。"""
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+
+
+def _empty_day() -> dict[str, Any]:
+    """一天的统计桶初始值。"""
+    return {
+        "offline_count": 0,
+        "offline_seconds": 0.0,
+        "max_offline_seconds": 0.0,
+        "recover_count": 0,
+        "recover_sum_seconds": 0.0,
+    }
+
+
+def _sum_days(days: dict[str, Any], keys: list[str]) -> dict[str, Any]:
+    """把若干天（keys）的统计桶相加；缺失的日期按空桶处理。"""
+    total = _empty_day()
+    for key in keys:
+        day = days.get(key)
+        if not isinstance(day, dict):
+            continue
+        total["offline_count"] += int(day.get("offline_count", 0) or 0)
+        total["offline_seconds"] += float(day.get("offline_seconds", 0.0) or 0.0)
+        total["max_offline_seconds"] = max(
+            total["max_offline_seconds"],
+            float(day.get("max_offline_seconds", 0.0) or 0.0),
+        )
+        total["recover_count"] += int(day.get("recover_count", 0) or 0)
+        total["recover_sum_seconds"] += float(
+            day.get("recover_sum_seconds", 0.0) or 0.0
+        )
+    return total
+
+
+def _fmt_ts(ts: Any) -> str:
+    """把时间戳格式化为本地可读时间；0/非法值返回破折号。"""
+    try:
+        val = float(ts or 0)
+    except (TypeError, ValueError):
+        return "—"
+    if val <= 0:
+        return "—"
+    return datetime.fromtimestamp(val).strftime("%m-%d %H:%M:%S")
+
+
+def _parse_hhmm(value: Any) -> tuple[int, int] | None:
+    """解析 HH:MM 配置；非法返回 None。"""
+    text = str(value or "").strip()
+    if ":" not in text:
+        return None
+    hour_s, minute_s = text.split(":", 1)
+    try:
+        hour, minute = int(hour_s), int(minute_s)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour, minute
+
+
+def _quiet_config_error(quiet: Any) -> str:
+    """检查 quiet_hours 配置格式，返回第一个非法片段（空串表示合法）。"""
+    text = str(quiet or "").strip()
+    if not text:
+        return ""
+    for part in re.split(r"[,，;；]", text):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" not in part:
+            return part
+        start_s, end_s = part.split("-", 1)
+        if _parse_hhmm(start_s) is None or _parse_hhmm(end_s) is None:
+            return part
+    return ""
+
+
+def _metrics_label(value: Any) -> str:
+    """转义 Prometheus 标签值。"""
+    return str(value).replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')

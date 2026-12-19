@@ -13,6 +13,11 @@ PLUGIN_NAME = "astrbot_plugin_qq_watchdog"
 WHITELIST = [
     "__init__.py",
     "main.py",
+    "utils.py",
+    "config_mixin.py",
+    "watch_mixin.py",
+    "alert_mixin.py",
+    "web_mixin.py",
     "state_machine.py",
     "probe.py",
     "dispatcher.py",

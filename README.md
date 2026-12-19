@@ -25,7 +25,7 @@
 
 1. 将 `astrbot_plugin_qq_watchdog.zip` 上传到 AstrBot WebUI → 插件管理；或把整个目录放入 `data/plugins/`（目录名必须为 `astrbot_plugin_qq_watchdog`）。
 2. 重启 AstrBot 或重载插件。
-3. 依赖：`aiohttp`、`httpx`、`aiosmtplib`（AstrBot 主环境通常已有前两个，启用邮件需安装 `aiosmtplib`）。
+3. 依赖：`httpx`、`aiosmtplib`（`httpx` 随 AstrBot 主环境已有，启用邮件需安装 `aiosmtplib`）。
 
 ## 🛠️ 快速配置
 
@@ -82,7 +82,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 
 ## ⚠️ 兼容与升级
 
-- 需要 **AstrBot 4.30.0+**（已在 4.30.5 验证）、Python 3.10+；网络请求全部异步（`aiohttp` / `httpx` / `aiosmtplib`）。
+- 需要 **AstrBot 4.30.0+**（已在 4.30.5 验证）、Python 3.10+；网络请求全部异步（`httpx` / `aiosmtplib`）。
 - v4.30.5 多机器人环境里 `meta.id` 是实例 ID，`aiocqhttp` 是适配器类型名；`watch_target` 两者都可填，插件会优先精确匹配实例 ID。
 - **从旧版（v1.0 之前）升级**：旧版嵌套 `channels` 配置会被新 schema 删除，请先在 WebUI 按扁平字段重填渠道参数；数据目录 `state.json` 无需迁移。自 1.2.0 起持久化始终写入插件数据目录，不写插件自身目录。
 

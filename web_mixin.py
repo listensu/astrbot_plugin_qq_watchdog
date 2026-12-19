@@ -1,0 +1,553 @@
+"""QQ 看门狗插件 — WebMixin（从 main.py 抽出的非装饰器方法，行为不变）。"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from .dispatcher import ChannelBreaker
+from .probe import parse_service_targets
+from .state_machine import WatchState
+from .utils import PLUGIN_NAME
+from .utils import _day_key
+from .utils import _metrics_label
+from .utils import _safe_int
+from .utils import _sum_days
+from pathlib import Path
+from typing import Any
+
+
+class WebMixin:
+    """WebMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
+
+    async def _web_dashboard(self):
+        """插件可视化视图接口：GET 返回看板数据；POST 执行操作。"""
+        from astrbot.api.web import json_response, request
+
+        if str(getattr(request, "method", "GET")).upper() == "POST":
+            payload = await request.json(default={})
+            if not isinstance(payload, dict):
+                payload = {}
+            return json_response(
+                await self._dashboard_action(
+                    payload, username=getattr(request, "username", None)
+                )
+            )
+        return json_response(self._dashboard_payload())
+
+    async def _web_settings(self):
+        """插件视图设置接口：GET 返回 schema 与当前值；POST 保存设置。"""
+        from astrbot.api.web import json_response, request
+
+        if str(getattr(request, "method", "GET")).upper() == "POST":
+            payload = await request.json(default={})
+            if not isinstance(payload, dict):
+                payload = {}
+            settings = payload.get("settings")
+            if not isinstance(settings, dict):
+                return json_response({"ok": False, "error": "设置数据格式错误"})
+            return json_response(
+                await self._save_settings(
+                    settings, username=getattr(request, "username", None)
+                )
+            )
+        return json_response(self._settings_payload())
+
+    def _conf_schema(self) -> dict[str, Any]:
+        """读取插件配置表单 schema（_conf_schema.json）。"""
+        try:
+            data = json.loads(
+                Path(__file__)
+                .with_name("_conf_schema.json")
+                .read_text(encoding="utf-8-sig")
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("读取配置 schema 失败: %s", exc)
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _settings_i18n(self) -> dict[str, Any]:
+        """读取插件中文配置文案（用于设置页展示）。"""
+        path = Path(__file__).parent / ".astrbot-plugin" / "i18n" / "zh-CN.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except Exception:  # noqa: BLE001 - 文案缺失时回退 schema 原文
+            return {}
+        cfg = data.get("config") if isinstance(data, dict) else None
+        return cfg if isinstance(cfg, dict) else {}
+
+    def _settings_payload(self) -> dict[str, Any]:
+        """构造设置页数据：字段定义（含中文文案/条件/选项）+ 当前值。
+
+        敏感字段（邮箱授权码、Webhook 密钥等）不回传明文，只返回是否已设置；
+        前端留空时不提交，后端保存时也会跳过空值。
+        """
+        schema = self._conf_schema()
+        i18n = self._settings_i18n()
+        items: dict[str, dict[str, Any]] = {}
+        values: dict[str, Any] = {}
+        secret_set: dict[str, bool] = {}
+        for key, meta in schema.items():
+            if not isinstance(meta, dict) or "type" not in meta:
+                continue
+            text = i18n.get(key) if isinstance(i18n.get(key), dict) else {}
+            desc = text.get("description")
+            hint = text.get("hint")
+            labels = (
+                text.get("labels") if isinstance(text.get("labels"), list) else None
+            )
+            if labels is None and isinstance(meta.get("labels"), list):
+                labels = meta.get("labels")
+            item: dict[str, Any] = {
+                "type": str(meta.get("type") or "string"),
+                "description": str(desc or meta.get("description") or key),
+                "hint": str(hint if hint is not None else meta.get("hint") or ""),
+                "secret": bool(meta.get("secret")),
+            }
+            for opt in ("default", "options", "condition", "placeholder"):
+                if meta.get(opt) is not None:
+                    item[opt] = meta.get(opt)
+            for num in ("min", "max", "step"):
+                if meta.get(num) is not None:
+                    item[num] = meta.get(num)
+            if labels:
+                item["labels"] = [str(x) for x in labels]
+            items[key] = item
+            if item["secret"]:
+                raw_value = str(self._cfg(key, "") or "")
+                values[key] = ""
+                secret_set[key] = bool(raw_value)
+            else:
+                value = self._cfg(key, meta.get("default"))
+                # 选项型列表只回传合法选项，过滤历史污染值（如误存的 qq_official/webchat）。
+                if (
+                    item["type"] == "list"
+                    and isinstance(value, (list, tuple))
+                    and isinstance(meta.get("options"), list)
+                    and meta.get("options")
+                ):
+                    allowed = [str(o) for o in meta["options"]]
+                    value = [str(v) for v in value if str(v) in allowed]
+                values[key] = value
+        return {"schema": items, "config": values, "secret_set": secret_set}
+
+    async def _save_settings(
+        self, settings: dict[str, Any], username: str | None = None
+    ) -> dict[str, Any]:
+        """校验并保存设置页提交的配置，随后重建运行期对象使其立即生效。"""
+        schema = self._conf_schema()
+        if not isinstance(settings, dict):
+            return {"ok": False, "error": "设置数据格式错误"}
+        updated: dict[str, Any] = {}
+        dropped: dict[str, list[str]] = {}
+        for key, raw in settings.items():
+            meta = schema.get(key)
+            if not isinstance(meta, dict) or "type" not in meta:
+                continue
+            typ = str(meta.get("type") or "string")
+            # 敏感字段留空表示保持原值不变。
+            if bool(meta.get("secret")) and (
+                raw is None or (isinstance(raw, str) and raw == "")
+            ):
+                continue
+            if typ == "bool":
+                if isinstance(raw, bool):
+                    val: Any = raw
+                else:
+                    val = str(raw).strip().lower() in {"1", "true", "yes", "on"}
+            elif typ in ("int", "float"):
+                try:
+                    val = int(float(raw)) if typ == "int" else float(raw)
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": f"配置项 {key} 需要数字"}
+                if meta.get("min") is not None:
+                    val = max(meta["min"], val)
+                if meta.get("max") is not None:
+                    val = min(meta["max"], val)
+            elif typ == "list":
+                items_raw: Any = raw
+                if items_raw is None:
+                    items_raw = []
+                if isinstance(items_raw, str):
+                    items_raw = [items_raw]
+                if not isinstance(items_raw, (list, tuple)):
+                    return {"ok": False, "error": f"配置项 {key} 需要列表"}
+                cleaned: list[str] = []
+                for entry in items_raw:
+                    # 兼容把多个值拼成一项（如 "qq_official,webchat"）的历史/误输入数据。
+                    for piece in re.split(r"[,，;；\n]+", str(entry)):
+                        text_val = piece.strip()
+                        if text_val and text_val not in cleaned:
+                            cleaned.append(text_val)
+                options = meta.get("options")
+                if isinstance(options, list) and options:
+                    options_s = [str(o) for o in options]
+                    bad = [x for x in cleaned if x not in options_s]
+                    if bad:
+                        # 丢弃不支持的选项（历史污染值/误输入）；全部非法时才拒绝，避免静默清空。
+                        cleaned = [x for x in cleaned if x in options_s]
+                        if not cleaned:
+                            return {
+                                "ok": False,
+                                "error": (
+                                    f"配置项 {key} 包含不支持的选项: {', '.join(bad)}"
+                                    f"（可选值：{', '.join(options_s)}）"
+                                ),
+                            }
+                        dropped.setdefault(key, []).extend(bad)
+                    # 选项型列表按 schema 顺序归一（如渠道优先级固定 邮件→Webhook→平台会话）。
+                    cleaned = [o for o in options_s if o in cleaned]
+                val = cleaned
+            else:
+                val = "" if raw is None else str(raw)
+                options = meta.get("options")
+                if isinstance(options, list) and options:
+                    options_s = [str(o) for o in options]
+                    if val not in options_s:
+                        return {
+                            "ok": False,
+                            "error": f"配置项 {key} 的值无效: {val}",
+                        }
+            updated[key] = val
+        if not updated:
+            return {"ok": False, "error": "没有可保存的设置项"}
+        try:
+            for key, val in updated.items():
+                self.config[key] = val
+            save = getattr(self.config, "save_config", None)
+            if callable(save):
+                save()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("保存设置失败: %s", exc)
+            return {"ok": False, "error": f"保存配置失败: {exc}"}
+        self._apply_runtime_config()
+        try:
+            await self._load_secret_fingerprint()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("刷新授权码指纹失败: %s", exc)
+        if username:
+            self.logger.info(
+                "状态看板保存设置（user=%s, keys=%s）",
+                username,
+                ", ".join(sorted(updated)),
+            )
+        if dropped:
+            self.logger.warning(
+                "状态看板保存设置时忽略不支持的选项: %s",
+                "; ".join(f"{k}={v}" for k, v in sorted(dropped.items())),
+            )
+        return {
+            "ok": True,
+            "settings": self._settings_payload(),
+            "dashboard": self._dashboard_payload(),
+            "dropped": dropped,
+        }
+
+    def _apply_runtime_config(self) -> None:
+        """按最新配置重建渠道熔断器、监控目标、状态机与探活器，使设置立即生效。"""
+        try:
+            for tgt in list(self._targets):
+                sm_obj = (
+                    self.sm if tgt == self._primary_target else self._extra_sms.get(tgt)
+                )
+                if sm_obj is not None:
+                    self._persist_target_state(tgt, sm_obj)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("保存设置前持久化状态失败: %s", exc)
+        self._breaker = ChannelBreaker(
+            threshold=_safe_int(self._cfg("channel_breaker_threshold", 3), 3),
+            cooldown=_safe_int(self._cfg("channel_breaker_cooldown", 300), 300),
+        )
+        self._platform_targets = self._configured_targets()
+        self._service_specs, self._service_config_errors = parse_service_targets(
+            self._cfg("service_targets", [])
+        )
+        self._service_spec_by_label = {sp.label: sp for sp in self._service_specs}
+        self._targets = list(self._platform_targets)
+        for spec in self._service_specs:
+            if spec.label in self._targets:
+                self._service_config_errors.append(
+                    f"服务目标名称与平台目标重复：{spec.label}"
+                )
+                self._service_spec_by_label.pop(spec.label, None)
+                continue
+            self._targets.append(spec.label)
+        self._primary_target = self._platform_targets[0]
+        self.sm = self._new_state_machine()
+        self.sm.load(self._load_target_state(self._primary_target))
+        self._extra_sms = {}
+        for extra_target in self._targets[1:]:
+            extra_sm = self._new_state_machine()
+            extra_sm.load(self._load_target_state(extra_target))
+            self._extra_sms[extra_target] = extra_sm
+        self._last_resolved_platform = {}
+        self._init_probe()
+
+    async def _web_metrics(self):
+        """Prometheus 文本指标端点（text/plain）。"""
+        from starlette.responses import Response
+
+        return Response(
+            self._metrics_text(),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
+
+    def _register_web_api(self) -> None:
+        """向 AstrBot 注册视图数据/操作接口与 Prometheus 指标端点。"""
+        register = getattr(self.context, "register_web_api", None)
+        if not callable(register):
+            return
+        try:
+            register(
+                f"/{PLUGIN_NAME}/dashboard",
+                self._web_dashboard,
+                ["GET", "POST"],
+                "QQ Watchdog dashboard data (GET) and actions (POST) for plugin view",
+            )
+            register(
+                f"/{PLUGIN_NAME}/settings",
+                self._web_settings,
+                ["GET", "POST"],
+                "QQ Watchdog plugin view settings (GET) and save (POST)",
+            )
+            register(
+                f"/{PLUGIN_NAME}/metrics",
+                self._web_metrics,
+                ["GET"],
+                "QQ Watchdog Prometheus metrics",
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("注册插件视图 Web API 失败: %s", exc)
+
+    async def _dashboard_action(
+        self, payload: dict[str, Any], username: str | None = None
+    ) -> dict[str, Any]:
+        """执行视图按钮操作：probe / ack / mute / test / run_cycle。"""
+        action = str(payload.get("action", "") or "").strip().lower()
+        target = str(payload.get("target", "") or "").strip()
+        targets = list(self._targets)
+        if username:
+            self.logger.info(
+                "视图操作 %s（user=%s, target=%s）", action, username, target
+            )
+        if action == "probe":
+            if target and target != "all":
+                if target not in targets:
+                    return {
+                        "ok": False,
+                        "action": action,
+                        "error": f"unknown target: {target}",
+                    }
+                tgt = target
+            else:
+                tgt = self._primary_target
+            probed = await self._probe_once(tgt)
+            if probed is None:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": f"unknown target: {tgt}",
+                }
+            _sm, _probe_obj, ok, method, reason, elapsed = probed
+            return {
+                "ok": True,
+                "action": action,
+                "target": tgt,
+                "online": ok,
+                "method": method,
+                "reason": reason,
+                "elapsed_ms": round(elapsed * 1000, 1),
+            }
+        if action == "ack":
+            if target and target != "all" and target not in targets:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": f"unknown target: {target}",
+                }
+            selected = targets if (not target or target == "all") else [target]
+            acked: list[str] = []
+            for tgt in selected:
+                sm_obj = (
+                    self.sm if tgt == self._primary_target else self._extra_sms[tgt]
+                )
+                if sm_obj.state == WatchState.OFFLINE:
+                    sm_obj.snapshot.acked = True
+                    self._persist_target_state(tgt, sm_obj)
+                    acked.append(tgt)
+            return {"ok": True, "action": action, "acked": acked}
+        if action == "mute":
+            try:
+                minutes = int(payload.get("minutes", 60))
+            except (TypeError, ValueError):
+                minutes = 60
+            minutes = max(0, min(minutes, 1440 * 7))
+            if target and target != "all":
+                if target not in targets:
+                    return {
+                        "ok": False,
+                        "action": action,
+                        "error": f"unknown target: {target}",
+                    }
+                sm_obj = (
+                    self.sm
+                    if target == self._primary_target
+                    else self._extra_sms[target]
+                )
+                if minutes == 0:
+                    sm_obj.unmute()
+                else:
+                    sm_obj.mute_for(minutes)
+                self._persist_target_state(target, sm_obj)
+            else:
+                self._apply_mute(minutes)
+            return {"ok": True, "action": action, "minutes": minutes}
+        if action == "test":
+            title, body = await self._render_alert("test")
+            await self._send_rendered("test", title, body, "test")
+            return {"ok": True, "action": action}
+        if action == "run_cycle":
+            await self._run_probe_cycle()
+            return {
+                "ok": True,
+                "action": action,
+                "dashboard": self._dashboard_payload(),
+            }
+        return {"ok": False, "action": action, "error": "unknown action"}
+
+    def _metrics_text(self) -> str:
+        """生成 Prometheus 文本指标（不依赖额外库）。"""
+        now = time.time()
+        state_code = {"ONLINE": 0, "SUSPECT": 1, "OFFLINE": 2, "RECOVERING": 3}
+        out: list[str] = []
+
+        def emit(name: str, help_text: str, samples: list[tuple[str, Any]]) -> None:
+            out.append(f"# HELP {name} {help_text}")
+            out.append(f"# TYPE {name} gauge")
+            for labels, value in samples:
+                out.append(f"{name}{labels} {value}")
+
+        emit(
+            "astrbot_watchdog_enabled",
+            "1 if monitoring is enabled, else 0",
+            [("", 1 if bool(self._cfg("enabled", True)) else 0)],
+        )
+        states: list[tuple[str, Any]] = []
+        fails: list[tuple[str, Any]] = []
+        acked: list[tuple[str, Any]] = []
+        flapping: list[tuple[str, Any]] = []
+        offline_today: list[tuple[str, Any]] = []
+        offline_secs: list[tuple[str, Any]] = []
+        uptime_7d: list[tuple[str, Any]] = []
+        for tgt in self._targets:
+            sm_obj = self.sm if tgt == self._primary_target else self._extra_sms[tgt]
+            lbl = f'{{target="{_metrics_label(tgt)}"}}'
+            states.append((lbl, state_code.get(sm_obj.state.value, -1)))
+            fails.append((lbl, int(sm_obj.snapshot.fail_streak or 0)))
+            acked.append((lbl, 1 if sm_obj.snapshot.acked else 0))
+            flapping.append((lbl, 1 if sm_obj.snapshot.flapping else 0))
+            bucket = self._stats_bucket(tgt)
+            days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+            today = _sum_days(days, [_day_key(now)])
+            week = _sum_days(days, [_day_key(now - i * 86400) for i in range(7)])
+            offline_today.append((lbl, int(today["offline_count"])))
+            offline_secs.append((lbl, round(float(today["offline_seconds"]), 3)))
+            up = max(
+                0.0, 100.0 * (1.0 - float(week["offline_seconds"]) / (7 * 86400.0))
+            )
+            uptime_7d.append((lbl, round(up, 3)))
+        emit(
+            "astrbot_watchdog_target_state",
+            "0=ONLINE 1=SUSPECT 2=OFFLINE 3=RECOVERING",
+            states,
+        )
+        emit("astrbot_watchdog_fail_streak", "Consecutive probe failures", fails)
+        emit("astrbot_watchdog_acked", "1 if offline alert is acknowledged", acked)
+        emit("astrbot_watchdog_flapping", "1 if target is flapping", flapping)
+        emit("astrbot_watchdog_offline_today", "Offline events today", offline_today)
+        emit(
+            "astrbot_watchdog_offline_seconds_today",
+            "Seconds offline today",
+            offline_secs,
+        )
+        emit(
+            "astrbot_watchdog_uptime_7d_percent",
+            "Uptime percentage over last 7 days",
+            uptime_7d,
+        )
+        emit(
+            "astrbot_watchdog_undelivered",
+            "Alerts waiting for resend",
+            [("", len(self.store.pending_undelivered()))],
+        )
+        breaker = self._breaker.snapshot()
+        breaker_samples: list[tuple[str, Any]] = []
+        for ch_name, st in breaker.items():
+            open_until = float(st.get("open_until", 0.0) or 0.0)
+            breaker_samples.append(
+                (
+                    f'{{channel="{_metrics_label(ch_name)}"}}',
+                    1 if open_until > now else 0,
+                )
+            )
+        emit(
+            "astrbot_watchdog_breaker_open",
+            "1 if the channel breaker is open",
+            breaker_samples,
+        )
+        return "\n".join(out) + "\n"
+
+    def _dashboard_payload(self) -> dict[str, Any]:
+        """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
+        now = time.time()
+        targets: list[dict[str, Any]] = []
+        for tgt in self._targets:
+            sm_obj = self.sm if tgt == self._primary_target else self._extra_sms[tgt]
+            bucket = self._stats_bucket(tgt)
+            days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+            today = _sum_days(days, [_day_key(now)])
+            week = _sum_days(days, [_day_key(now - i * 86400) for i in range(7)])
+            targets.append(
+                {
+                    "target": tgt,
+                    "state": sm_obj.state.value,
+                    "fail_streak": sm_obj.snapshot.fail_streak,
+                    "ok_streak": sm_obj.snapshot.ok_streak,
+                    "last_probe_ts": sm_obj.snapshot.last_probe_ts,
+                    "last_error": sm_obj.snapshot.last_error,
+                    "acked": bool(sm_obj.snapshot.acked),
+                    "escalated": bool(sm_obj.snapshot.escalated),
+                    "escalate_level": int(sm_obj.snapshot.escalate_level or 0),
+                    "flapping": bool(sm_obj.snapshot.flapping),
+                    "flap_count": int(sm_obj.snapshot.flap_count or 0),
+                    "today_offline": today["offline_count"],
+                    "today_offline_seconds": today["offline_seconds"],
+                    "week_offline": week["offline_count"],
+                    "week_offline_seconds": week["offline_seconds"],
+                    "week_max_offline_seconds": week["max_offline_seconds"],
+                }
+            )
+        events: list[dict[str, Any]] = []
+        for item in self._history_events(10):
+            events.append(
+                {
+                    "ts": item.get("ts", 0.0),
+                    "target": item.get("target") or self._primary_target,
+                    "state": item.get("state", ""),
+                    "method": item.get("method", ""),
+                    "reason": item.get("reason", ""),
+                }
+            )
+        try:
+            channels = [n.name for n in self._build_notifiers()]
+        except Exception:  # noqa: BLE001
+            channels = []
+        return {
+            "enabled": bool(self._cfg("enabled", True)),
+            "targets": targets,
+            "undelivered": len(self.store.pending_undelivered()),
+            "breaker": self._breaker.snapshot(),
+            "channels": channels,
+            "events": events,
+            "now": now,
+        }
