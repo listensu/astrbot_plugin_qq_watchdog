@@ -1015,7 +1015,13 @@
       if (meta.type === "bool") {
         out[key] = Boolean(value);
       } else if (meta.type === "list") {
-        out[key] = Array.isArray(value) ? value.map((item) => String(item)) : [];
+        let list = Array.isArray(value) ? value.map((item) => String(item)) : [];
+        // 只保留合法选项，避免历史污染值（如 qq_official/webchat 误存进渠道优先级）持续报错。
+        if (Array.isArray(meta.options) && meta.options.length) {
+          const allowed = meta.options.map((item) => String(item));
+          list = list.filter((item) => allowed.indexOf(item) >= 0);
+        }
+        out[key] = list;
       } else if (meta.type === "int" || meta.type === "float") {
         out[key] = value === "" || value == null ? "" : Number(value);
       } else {
@@ -1193,7 +1199,14 @@
         if (typeof value === "string" && value !== "") out[key] = value;
         return;
       }
-      if (meta.type === "list") out[key] = Array.isArray(value) ? value.slice() : [];
+      if (meta.type === "list") {
+        let list = Array.isArray(value) ? value.slice() : [];
+        if (Array.isArray(meta.options) && meta.options.length) {
+          const allowed = meta.options.map((item) => String(item));
+          list = list.filter((item) => allowed.indexOf(String(item)) >= 0);
+        }
+        out[key] = list;
+      }
       else if (meta.type === "int" || meta.type === "float") out[key] = value === "" || value == null ? "" : Number(value);
       else out[key] = value == null ? "" : value;
     });
@@ -1283,7 +1296,14 @@
         } else {
           refresh(false);
         }
-        showToast("设置已保存并立即生效", "ok");
+        const dropped = res.dropped && typeof res.dropped === "object" ? res.dropped : {};
+        const droppedKeys = Object.keys(dropped);
+        if (droppedKeys.length) {
+          const detail = droppedKeys.map((k) => k + "：" + dropped[k].join("、")).join("；");
+          showToast("设置已保存（已忽略不支持的选项 " + detail + "）", "ok");
+        } else {
+          showToast("设置已保存并立即生效", "ok");
+        }
       } else {
         showToast("保存失败：" + ((res && res.error) || "未知错误"), "error");
       }

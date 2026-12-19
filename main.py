@@ -2578,7 +2578,17 @@ class QQWatchdogPlugin(Star):
                 values[key] = ""
                 secret_set[key] = bool(raw_value)
             else:
-                values[key] = self._cfg(key, meta.get("default"))
+                value = self._cfg(key, meta.get("default"))
+                # 选项型列表只回传合法选项，过滤历史污染值（如误存的 qq_official/webchat）。
+                if (
+                    item["type"] == "list"
+                    and isinstance(value, (list, tuple))
+                    and isinstance(meta.get("options"), list)
+                    and meta.get("options")
+                ):
+                    allowed = [str(o) for o in meta["options"]]
+                    value = [str(v) for v in value if str(v) in allowed]
+                values[key] = value
         return {"schema": items, "config": values, "secret_set": secret_set}
 
     async def _save_settings(
@@ -2589,6 +2599,7 @@ class QQWatchdogPlugin(Star):
         if not isinstance(settings, dict):
             return {"ok": False, "error": "设置数据格式错误"}
         updated: dict[str, Any] = {}
+        dropped: dict[str, list[str]] = {}
         for key, raw in settings.items():
             meta = schema.get(key)
             if not isinstance(meta, dict) or "type" not in meta:
@@ -2618,23 +2629,32 @@ class QQWatchdogPlugin(Star):
                 if items_raw is None:
                     items_raw = []
                 if isinstance(items_raw, str):
-                    items_raw = re.split(r"[,，;；\n]+", items_raw)
+                    items_raw = [items_raw]
                 if not isinstance(items_raw, (list, tuple)):
                     return {"ok": False, "error": f"配置项 {key} 需要列表"}
                 cleaned: list[str] = []
                 for entry in items_raw:
-                    text_val = str(entry).strip()
-                    if text_val and text_val not in cleaned:
-                        cleaned.append(text_val)
+                    # 兼容把多个值拼成一项（如 "qq_official,webchat"）的历史/误输入数据。
+                    for piece in re.split(r"[,，;；\n]+", str(entry)):
+                        text_val = piece.strip()
+                        if text_val and text_val not in cleaned:
+                            cleaned.append(text_val)
                 options = meta.get("options")
                 if isinstance(options, list) and options:
                     options_s = [str(o) for o in options]
                     bad = [x for x in cleaned if x not in options_s]
                     if bad:
-                        return {
-                            "ok": False,
-                            "error": f"配置项 {key} 包含不支持的选项: {', '.join(bad)}",
-                        }
+                        # 丢弃不支持的选项（历史污染值/误输入）；全部非法时才拒绝，避免静默清空。
+                        cleaned = [x for x in cleaned if x in options_s]
+                        if not cleaned:
+                            return {
+                                "ok": False,
+                                "error": (
+                                    f"配置项 {key} 包含不支持的选项: {', '.join(bad)}"
+                                    f"（可选值：{', '.join(options_s)}）"
+                                ),
+                            }
+                        dropped.setdefault(key, []).extend(bad)
                     # 选项型列表按 schema 顺序归一（如渠道优先级固定 邮件→Webhook→平台会话）。
                     cleaned = [o for o in options_s if o in cleaned]
                 val = cleaned
@@ -2671,10 +2691,16 @@ class QQWatchdogPlugin(Star):
                 username,
                 ", ".join(sorted(updated)),
             )
+        if dropped:
+            self.logger.warning(
+                "状态看板保存设置时忽略不支持的选项: %s",
+                "; ".join(f"{k}={v}" for k, v in sorted(dropped.items())),
+            )
         return {
             "ok": True,
             "settings": self._settings_payload(),
             "dashboard": self._dashboard_payload(),
+            "dropped": dropped,
         }
 
     def _apply_runtime_config(self) -> None:

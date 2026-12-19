@@ -931,3 +931,42 @@ def test_save_settings_rejects_invalid_values(tmp_path, monkeypatch) -> None:
     assert bad_list["ok"] is False
     assert "qq_official" in bad_list["error"]
     assert p.config.get("_saved") is None
+
+
+def test_save_settings_drops_invalid_list_options(tmp_path, monkeypatch) -> None:
+    """含逗号的脏值（如 qq_official,webchat）与合法选项混合提交：丢弃脏值、保存其余。"""
+    p = make_plugin(tmp_path, monkeypatch, {"channel_order": ["email", "webhook"]})
+    res = asyncio.run(
+        p._save_settings(
+            {
+                "channel_order": ["qq_official,webchat", "platform", "email"],
+                "escalate_channels": "webhook,platform",
+            }
+        )
+    )
+    assert res["ok"] is True
+    # 单元素内逗号被拆开；脏值丢弃；按 schema 顺序归一
+    assert p.config["channel_order"] == ["email", "platform"]
+    assert res["dropped"]["channel_order"] == ["qq_official", "webchat"]
+    assert p.config["escalate_channels"] == ["webhook", "platform"]
+    assert p.config["_saved"] is True
+
+
+def test_save_settings_rejects_all_invalid_list_options(tmp_path, monkeypatch) -> None:
+    """全部为非法选项时不静默清空，报错并列出可选值。"""
+    p = make_plugin(tmp_path, monkeypatch, {"channel_order": ["email", "webhook"]})
+    res = asyncio.run(p._save_settings({"channel_order": ["qq_official,webchat"]}))
+    assert res["ok"] is False
+    assert "qq_official" in res["error"]
+    assert "email" in res["error"]
+    assert p.config["channel_order"] == ["email", "webhook"]
+    assert p.config.get("_saved") is None
+
+
+def test_settings_payload_filters_invalid_list_values(tmp_path, monkeypatch) -> None:
+    """payload 只回传合法选项，历史污染值不再显示给前端（配置本身不动）。"""
+    dirty = ["qq_official", "email", "webchat", "platform"]
+    p = make_plugin(tmp_path, monkeypatch, {"channel_order": list(dirty)})
+    payload = p._settings_payload()
+    assert payload["config"]["channel_order"] == ["email", "platform"]
+    assert p.config["channel_order"] == dirty

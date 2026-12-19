@@ -90,12 +90,13 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 - **邮件报 `SMTPSenderRefused: 502`？** 检查发件人/账号是否为完整邮箱地址、授权码是否正确（不是登录密码），以及 SSL/端口是否匹配（465 开 SSL，587 走 STARTTLS）。
 - **告警没收到？** 检查是否处于冷却期、静默时段或被 `/wd_mute`，以及渠道配置是否完整（`/wd_check` 和 `/wd_test` 可定位）；未送达告警会在恢复时或 `/wd_resend` 补发。
 - **修改配置后不生效？** 在 WebUI 配置表单保存后重载插件；若用状态看板「设置」页保存，插件会自动重建渠道、目标与探活器，立即生效。WebUI 配置文案已支持中英文切换。
+- **保存设置提示「包含不支持的选项」？** 旧版页面或旧配置可能把 `platform_channel` 的值（`qq_official` / `webchat`）误存进渠道优先级；请强制刷新页面（Ctrl+F5）后重新勾选保存，插件会自动忽略不支持的选项。
 
 ## 🧪 开发与自测
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 142 passed
+python -m pytest tests/ -q          # 145 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
@@ -106,11 +107,11 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 当前版本：`1.2.0`（以下为预存改动，版号暂不变，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases)）
 
-- 状态看板重做：深色蓝色主题卡片布局，修复桥接脚本加载时序导致的按钮无响应，支持立即探测/确认/静默/测试告警/立即探活一轮；新增同风格「设置」页，可在看板内修改全部配置项并即时生效。
+- 状态看板重做：深色蓝色主题卡片布局，修复桥接脚本加载时序导致的按钮无响应，支持立即探测/确认/静默/测试告警/立即探活一轮；新增同风格「设置」页，可在看板内修改全部配置项并即时生效，选项型列表自动忽略历史脏值。
 - 完善监控与告警：多目标与通用服务（HTTP/TCP）探活、每日摘要、抖动抑制、多级升级链、多目标聚合、ACK、持续离线提醒、未送达自动退避补发、群事件检测、账号登录态/群活跃度检查、告警按钮与自定义模板。
 - 渠道增强：渠道熔断与重试、Webhook 12 种预设、模板占位符校验与 `/wd_check` 配置自检、`/wd_export` 脱敏导出、Prometheus `/metrics`。
 - 指令与配置：新增中文 `/看门狗*` 命令别名、`/wd_history` `/wd_stats` `/wd_report` `/wd_list` `/wd_diag`；配置中英文 i18n、扁平字段条件显示。
-- 工程化：142 条单测、ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流。
+- 工程化：145 条单测、ruff/mypy/覆盖率 CI、按白名单打包 zip 与 Release 工作流。
 
 ## 📄 许可证
 
