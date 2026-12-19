@@ -7,21 +7,24 @@
 <title>QQ 看门狗 · 状态看板</title>
 <style>
   :root {
-    --bg: #090e1a;
-    --surface: #161e2f;
-    --surface-2: #1b2438;
+    --bg: #070c17;
+    --surface: #111a2b;
+    --surface-2: #16223a;
     --surface-soft: rgba(148, 163, 184, 0.06);
     --border: rgba(148, 163, 184, 0.14);
     --border-strong: rgba(148, 163, 184, 0.24);
     --text: #f1f5f9;
     --muted: #94a3b8;
     --muted-2: #64748b;
-    --pink: #fb7185;
-    --pink-2: #f472b6;
+    --accent: #3b82f6;
+    --accent-2: #60a5fa;
+    --accent-deep: #2563eb;
+    --accent-soft: #93c5fd;
+    --danger: #fb7185;
+    --danger-2: #f43f5e;
     --green: #34d399;
     --amber: #fbbf24;
-    --blue: #60a5fa;
-    --purple: #a78bfa;
+    --sky: #38bdf8;
     --radius: 20px;
   }
   * { box-sizing: border-box; }
@@ -31,8 +34,8 @@
     min-height: 100vh;
     color: var(--text);
     background:
-      radial-gradient(1100px 600px at 88% -12%, rgba(244, 114, 182, 0.12), transparent 60%),
-      radial-gradient(900px 520px at -8% 8%, rgba(99, 102, 241, 0.14), transparent 55%),
+      radial-gradient(1100px 600px at 88% -12%, rgba(59, 130, 246, 0.16), transparent 60%),
+      radial-gradient(900px 520px at -8% 8%, rgba(14, 165, 233, 0.10), transparent 55%),
       var(--bg);
     font: 14px/1.55 "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -49,13 +52,13 @@
   .brand-icon {
     width: 46px; height: 46px; border-radius: 14px; flex: 0 0 auto;
     display: grid; place-items: center; color: #fff;
-    background: linear-gradient(135deg, #fb7185 0%, #ec4899 100%);
-    box-shadow: 0 10px 26px rgba(244, 114, 182, 0.32);
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    box-shadow: 0 10px 26px rgba(37, 99, 235, 0.34);
   }
   .brand-icon svg { width: 25px; height: 25px; }
   .eyebrow {
     font-size: 10.5px; font-weight: 750; letter-spacing: 0.17em;
-    text-transform: uppercase; color: var(--pink); margin-bottom: 3px;
+    text-transform: uppercase; color: var(--accent-2); margin-bottom: 3px;
   }
   h1 {
     margin: 0; font-size: clamp(19px, 2.2vw, 24px); font-weight: 750;
@@ -76,14 +79,14 @@
   .btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
   .btn:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(148, 163, 184, 0.38); }
   .btn:active { transform: translateY(1px); }
-  .btn:focus-visible { outline: 2px solid rgba(251, 113, 133, 0.7); outline-offset: 2px; }
+  .btn:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.75); outline-offset: 2px; }
   .btn[disabled] { opacity: 0.6; cursor: wait; pointer-events: none; }
   .btn-primary {
     border-color: transparent; color: #fff;
-    background: linear-gradient(135deg, #fb7185 0%, #f472b6 100%);
-    box-shadow: 0 10px 24px rgba(244, 114, 182, 0.26);
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    box-shadow: 0 10px 24px rgba(37, 99, 235, 0.32);
   }
-  .btn-primary:hover { background: linear-gradient(135deg, #fc8799 0%, #f88ac4 100%); border-color: transparent; }
+  .btn-primary:hover { background: linear-gradient(135deg, #4d92f8 0%, #2f6ee8 100%); border-color: transparent; }
   .btn-ghost { background: rgba(255, 255, 255, 0.055); }
   .btn-soft {
     background: rgba(96, 165, 250, 0.12);
@@ -109,7 +112,7 @@
   .hero {
     position: relative; overflow: hidden; border-radius: 22px; border: 1px solid var(--border);
     padding: 26px 28px; margin-bottom: 16px;
-    background: linear-gradient(115deg, #1a2338 0%, #1b2440 46%, #2c2449 100%);
+    background: linear-gradient(115deg, #131f36 0%, #142443 46%, #1a315c 100%);
     box-shadow: 0 24px 60px rgba(2, 6, 23, 0.36);
   }
   .hero-art {
@@ -119,7 +122,7 @@
   .hero-content { position: relative; z-index: 1; max-width: 640px; }
   .hero-eyebrow {
     font-size: 11.5px; font-weight: 750; letter-spacing: 0.06em;
-    color: #fda4af; margin-bottom: 7px;
+    color: var(--accent-soft); margin-bottom: 7px;
   }
   .hero-title { margin: 0 0 8px; font-size: clamp(19px, 2vw, 22px); font-weight: 750; line-height: 1.3; letter-spacing: 0.005em; }
   .hero-desc { margin: 0 0 16px; font-size: 13px; line-height: 1.65; color: #b6c2d6; max-width: 560px; }
@@ -132,7 +135,7 @@
   .chip b { color: #e2e8f0; font-weight: 650; }
   .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); flex: 0 0 auto; }
   .chip .dot.green { background: var(--green); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14); }
-  .chip .dot.rose { background: var(--pink); box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.14); }
+  .chip .dot.rose { background: var(--danger); box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.16); }
   .chip.bad { color: #fecdd3; border-color: rgba(251, 113, 133, 0.28); background: rgba(251, 113, 133, 0.1); }
 
   /* ---------- stats ---------- */
@@ -148,10 +151,10 @@
     display: grid; place-items: center;
   }
   .stat-icon svg { width: 21px; height: 21px; }
-  .stat-pink { background: rgba(251, 113, 133, 0.15); color: #fb7185; }
+  .stat-accent { background: rgba(59, 130, 246, 0.16); color: #60a5fa; }
   .stat-green { background: rgba(52, 211, 153, 0.14); color: #34d399; }
   .stat-amber { background: rgba(251, 191, 36, 0.14); color: #fbbf24; }
-  .stat-blue { background: rgba(96, 165, 250, 0.15); color: #60a5fa; }
+  .stat-danger { background: rgba(251, 113, 133, 0.14); color: #fb7185; }
   .stat-label { font-size: 12.5px; color: var(--muted); font-weight: 550; margin-bottom: 4px; }
   .stat-value {
     font-size: 29px; font-weight: 760; line-height: 1.1; letter-spacing: -0.01em;
@@ -182,7 +185,7 @@
     box-shadow: 0 14px 36px rgba(2, 6, 23, 0.18);
     transition: border-color 0.18s ease, transform 0.18s ease;
   }
-  .target:hover { border-color: rgba(148, 163, 184, 0.26); }
+  .target:hover { border-color: rgba(96, 165, 250, 0.3); }
   .t-head { display: flex; align-items: center; gap: 11px; margin-bottom: 13px; }
   .t-avatar {
     width: 42px; height: 42px; border-radius: 12px; flex: 0 0 auto;
@@ -191,9 +194,9 @@
   }
   .t-avatar svg { width: 21px; height: 21px; }
   .target[data-state="ONLINE"] .t-avatar { background: rgba(52, 211, 153, 0.13); color: var(--green); }
-  .target[data-state="OFFLINE"] .t-avatar { background: rgba(251, 113, 133, 0.15); color: var(--pink); }
+  .target[data-state="OFFLINE"] .t-avatar { background: rgba(251, 113, 133, 0.15); color: var(--danger); }
   .target[data-state="SUSPECT"] .t-avatar { background: rgba(251, 191, 36, 0.13); color: var(--amber); }
-  .target[data-state="RECOVERING"] .t-avatar { background: rgba(96, 165, 250, 0.14); color: var(--blue); }
+  .target[data-state="RECOVERING"] .t-avatar { background: rgba(56, 189, 248, 0.14); color: var(--sky); }
   .t-info { min-width: 0; flex: 1 1 auto; }
   .t-name { font-size: 15.5px; font-weight: 750; line-height: 1.28; word-break: break-all; }
   .t-flags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; min-height: 18px; }
@@ -204,7 +207,7 @@
   }
   .flag-blue { color: #93c5fd; background: rgba(96, 165, 250, 0.12); border-color: rgba(96, 165, 250, 0.22); }
   .flag-amber { color: #fcd34d; background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.22); }
-  .flag-pink { color: #fda4af; background: rgba(251, 113, 133, 0.12); border-color: rgba(251, 113, 133, 0.24); }
+  .flag-rose { color: #fda4af; background: rgba(251, 113, 133, 0.12); border-color: rgba(251, 113, 133, 0.24); }
   .badge {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
     border-radius: 999px; font-size: 12px; font-weight: 650; line-height: 1;
@@ -214,7 +217,7 @@
   .badge.st-online { color: #34d399; background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.22); }
   .badge.st-offline { color: #fb7185; background: rgba(251, 113, 133, 0.13); border-color: rgba(251, 113, 133, 0.25); }
   .badge.st-suspect { color: #fbbf24; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.22); }
-  .badge.st-recovering { color: #60a5fa; background: rgba(96, 165, 250, 0.13); border-color: rgba(96, 165, 250, 0.24); }
+  .badge.st-recovering { color: #38bdf8; background: rgba(56, 189, 248, 0.13); border-color: rgba(56, 189, 248, 0.24); }
   .badge.st-unknown { color: #94a3b8; background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.22); }
   .badge-sm { font-size: 11px; padding: 3px 8px; gap: 5px; }
 
@@ -352,10 +355,10 @@
 
   <section class="hero">
     <svg class="hero-art" viewBox="0 0 270 230" aria-hidden="true">
-      <circle cx="185" cy="116" r="78" fill="rgba(96,165,250,.10)" />
-      <circle cx="178" cy="98" r="92" fill="none" stroke="rgba(167,139,250,.26)" stroke-width="1" />
-      <circle cx="108" cy="126" r="58" fill="rgba(251,113,133,.15)" stroke="rgba(251,113,133,.28)" stroke-width="1" />
-      <circle cx="210" cy="152" r="25" fill="rgba(96,165,250,.92)" opacity=".88" />
+      <circle cx="185" cy="116" r="78" fill="rgba(59,130,246,.14)" />
+      <circle cx="178" cy="98" r="92" fill="none" stroke="rgba(96,165,250,.30)" stroke-width="1" />
+      <circle cx="108" cy="126" r="58" fill="rgba(56,189,248,.14)" stroke="rgba(56,189,248,.28)" stroke-width="1" />
+      <circle cx="210" cy="152" r="25" fill="rgba(59,130,246,.92)" opacity=".88" />
     </svg>
     <div class="hero-content">
       <div class="hero-eyebrow">运行总览</div>
@@ -367,7 +370,7 @@
 
   <section class="stats" aria-label="运行统计">
     <div class="stat">
-      <div class="stat-icon stat-pink" aria-hidden="true">
+      <div class="stat-icon stat-accent" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 1.8v3.2M12 19v3.2M1.8 12h3.2M19 12h3.2"/></svg>
       </div>
       <div>
@@ -397,7 +400,7 @@
       </div>
     </div>
     <div class="stat">
-      <div class="stat-icon stat-blue" aria-hidden="true">
+      <div class="stat-icon stat-danger" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.4-6 4.2 12 2.4-6H21"/></svg>
       </div>
       <div>
@@ -633,7 +636,7 @@
       const flags = [];
       if (t.acked) flags.push('<span class="flag flag-blue">已确认</span>');
       if (t.flapping) {
-        flags.push('<span class="flag flag-pink">抖动中' + (Number(t.flap_count) > 0 ? " ×" + Number(t.flap_count) : "") + "</span>");
+        flags.push('<span class="flag flag-rose">抖动中' + (Number(t.flap_count) > 0 ? " ×" + Number(t.flap_count) : "") + "</span>");
       }
       if (t.escalated) {
         flags.push('<span class="flag flag-amber">已升级' + (Number(t.escalate_level) > 0 ? " L" + Number(t.escalate_level) : "") + "</span>");
