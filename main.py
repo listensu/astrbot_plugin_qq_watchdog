@@ -30,6 +30,7 @@ from .probe import parse_service_targets
 from .state_machine import WatchState
 from .state_machine import WatchStateMachine
 from .store import WatchStore
+from .sysinfo import SystemSampler
 from .utils import PLUGIN_NAME
 from .utils import _KV_BINDINGS_KEY  # noqa: F401  重导出：兼容旧引用/测试
 from .utils import _KV_SECRET_FP_KEY  # noqa: F401
@@ -119,6 +120,8 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
         plugin_name = getattr(self, "name", None) or PLUGIN_NAME
         data_dir = StarTools.get_data_dir(plugin_name)
         self.store = WatchStore(data_dir)
+        # 服务器状态采集器：看板顶部「服务器状态」与 Prometheus 指标共用；构造时预热 CPU 基线。
+        self._sys_sampler = SystemSampler(data_dir)
 
         # 渠道熔断器：单渠道连续失败达阈值后临时跳过（内存态）。
         self._breaker = ChannelBreaker(

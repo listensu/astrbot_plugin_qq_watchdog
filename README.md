@@ -17,6 +17,7 @@
 - **告警体验**：冷却与静默时段、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
 - **运维工具**：`/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
+- **服务器状态**：状态看板顶部展示主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；Linux/macOS 额外显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。
 - **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效。
 
 > 第一次用：装好后确认 `watch_target`（默认 `aiocqhttp` 即可，多实例建议用 `/wd_probe` 核对实例 ID），在 WebUI 打开一个告警渠道填好参数，用 `/wd_test email` 等验证送达，再 `/wd_status` 看状态即可。其余阈值都有默认值。
@@ -122,12 +123,12 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 156 passed
+python -m pytest tests/ -q          # 166 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
 
-CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
+CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`sysinfo.py`（服务器状态采集）、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
 
 ## 📜 更新日志
 
@@ -137,6 +138,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 - **显示名精简**：插件显示名由「QQ 看门狗」改为「看门狗监控」。
 - **仓库改名**：GitHub 仓库由 `astrbot_plugin_qq_watchdog` 改名为 `astrbot_plugin_watchdog`（旧地址自动跳转），`repo` 字段与文档链接已同步。
+- **服务器状态**：状态看板顶部新增「服务器状态」面板——主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络收发速率与累计流量、主机运行时长；仅 Linux / macOS 显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 新增对应系统、进程与网络指标；环境缺少 psutil 时自动降级，不影响监控与告警。
 
 ## 📮 问题反馈
 

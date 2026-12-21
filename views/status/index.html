@@ -277,6 +277,27 @@
   }
   .empty svg { width: 30px; height: 30px; opacity: 0.55; }
 
+  /* ---------- server status ---------- */
+  .sys-panel { margin-top: 0; margin-bottom: 16px; }
+  .sys-head { margin-bottom: 12px; }
+  .sys-head h2 .panel-sub { font-weight: 450; }
+  .sys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .sys-card {
+    background: rgba(9, 14, 26, 0.36); border: 1px solid rgba(148, 163, 184, 0.1);
+    border-radius: 13px; padding: 11px 13px 12px; min-width: 0;
+  }
+  .sys-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  .sys-label { font-size: 11.5px; font-weight: 650; color: var(--muted); letter-spacing: 0.02em; white-space: nowrap; }
+  .sys-main { display: flex; align-items: baseline; gap: 6px; margin-bottom: 7px; }
+  .sys-value { font-size: 23px; font-weight: 760; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+  .sys-unit { font-size: 11.5px; color: var(--muted-2); }
+  .sys-meta { margin-top: 7px; font-size: 11.5px; color: var(--muted-2); line-height: 1.55; word-break: break-word; }
+  .sys-meta b { color: var(--muted); font-weight: 600; }
+  .sys-kv { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sys-kv b { color: #e2e8f0; font-weight: 650; }
+  .sys-empty { padding: 18px 12px; text-align: center; font-size: 12.5px; color: var(--muted-2); }
+  .sys-loading { padding: 18px 12px; text-align: center; font-size: 12.5px; color: var(--muted-2); }
+
   .skeleton-card {
     height: 224px; border-radius: 18px; border: 1px solid var(--border);
     background: linear-gradient(100deg, rgba(148, 163, 184, 0.055) 20%, rgba(148, 163, 184, 0.13) 40%, rgba(148, 163, 184, 0.055) 60%);
@@ -527,6 +548,16 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8.5 15h-17L12 4z"/><path d="M12 9.5v4"/><circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/></svg>
     <span id="noticeText"></span>
   </div>
+
+  <section class="panel sys-panel" aria-label="服务器状态" id="sysPanel">
+    <div class="panel-head sys-head">
+      <h2>服务器状态 <span class="panel-sub" id="sysHostSub">主机 CPU / 内存 / 磁盘 / 进程 / 网络</span></h2>
+      <span class="count-pill" id="sysUpdated">加载中…</span>
+    </div>
+    <div id="sysContent">
+      <div class="sys-loading">正在采集服务器状态…</div>
+    </div>
+  </section>
 
   <section class="hero">
     <svg class="hero-art" viewBox="0 0 270 230" aria-hidden="true">
@@ -791,6 +822,136 @@
     return rem ? `${hours} 小时 ${rem} 分钟` : `${hours} 小时`;
   }
 
+  function fmtBytes(value) {
+    let n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return "—";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
+    const text = i === 0 ? String(Math.round(n)) : (n >= 100 ? n.toFixed(0) : n.toFixed(1));
+    return text + " " + units[i];
+  }
+
+  function fmtRate(value) {
+    if (value == null || !Number.isFinite(Number(value))) return null;
+    return fmtBytes(Number(value)) + "/s";
+  }
+
+  function sysBarClass(percent) {
+    const p = Number(percent) || 0;
+    return p >= 90 ? " bad" : p >= 75 ? " warn" : "";
+  }
+
+  function sysBar(percent) {
+    const p = Math.max(0, Math.min(100, Number(percent) || 0));
+    return '<div class="bar' + sysBarClass(p) + '"><span style="width:' + p.toFixed(1) + '%"></span></div>';
+  }
+
+  function sysCard(title, right, body, meta) {
+    return '<div class="sys-card">' +
+      '<div class="sys-card-head"><span class="sys-label">' + esc(title) + "</span>" +
+      (right ? '<span class="sys-label">' + esc(right) + "</span>" : "") + "</div>" +
+      body +
+      (meta ? '<div class="sys-meta">' + meta + "</div>" : "") +
+      "</div>";
+  }
+
+  function renderSystem(d) {
+    const box = $("sysContent");
+    if (!box) return;
+    const s = d && d.system && typeof d.system === "object" ? d.system : null;
+    const updated = $("sysUpdated");
+    if (!s || !s.available) {
+      if (updated) updated.textContent = "不可用";
+      const reason = s && s.reason ? "（" + s.reason + "）" : "";
+      box.innerHTML = '<div class="sys-empty">服务器状态不可用' + esc(reason) + "，不影响监控与告警功能</div>";
+      return;
+    }
+    const cpu = s.cpu || {};
+    const mem = s.memory || {};
+    const disk = s.disk || null;
+    const proc = s.process || {};
+    const host = s.system || {};
+    const net = s.net || {};
+    if (updated) updated.textContent = "采样于 " + fmtClock(s.collected_at);
+    const hostSub = $("sysHostSub");
+    if (hostSub) {
+      const parts = [host.hostname, host.platform, host.python ? "Python " + host.python : ""].filter(Boolean);
+      hostSub.textContent = parts.length ? parts.join(" · ") : "主机 CPU / 内存 / 磁盘 / 进程 / 网络";
+    }
+
+    const cards = [];
+    // CPU
+    const cpuPct = Number(cpu.percent || 0);
+    const cpuMeta = Array.isArray(cpu.load_avg) && cpu.load_avg.length >= 3
+      ? "负载均值 1/5/15m：<b>" + cpu.load_avg.slice(0, 3).map((x) => Number(x).toFixed(2)).join(" / ") + "</b>"
+      : "";
+    cards.push(sysCard(
+      "CPU 使用率",
+      (Number(cpu.count) || 0) + " 核",
+      '<div class="sys-main"><span class="sys-value">' + cpuPct.toFixed(1) + '%</span></div>' + sysBar(cpuPct),
+      cpuMeta
+    ));
+    // Memory
+    const memPct = Number(mem.percent || 0);
+    let memMeta = "已用 <b>" + fmtBytes(mem.used_bytes) + "</b> / 共 <b>" + fmtBytes(mem.total_bytes) + "</b>";
+    if (Number(mem.swap_total_bytes) > 0) {
+      memMeta += " · Swap " + fmtBytes(mem.swap_used_bytes) + " / " + fmtBytes(mem.swap_total_bytes);
+    }
+    cards.push(sysCard(
+      "内存",
+      "已用",
+      '<div class="sys-main"><span class="sys-value">' + memPct.toFixed(1) + '%</span></div>' + sysBar(memPct),
+      memMeta
+    ));
+    // Disk
+    if (disk) {
+      const diskPct = Number(disk.percent || 0);
+      cards.push(sysCard(
+        "磁盘（数据分区）",
+        "已用",
+        '<div class="sys-main"><span class="sys-value">' + diskPct.toFixed(1) + '%</span></div>' + sysBar(diskPct),
+        "已用 <b>" + fmtBytes(disk.used_bytes) + "</b> / 共 <b>" + fmtBytes(disk.total_bytes) + "</b> · 可用 " + fmtBytes(disk.free_bytes)
+      ));
+    } else {
+      cards.push(sysCard("磁盘（数据分区）", "", '<div class="sys-kv"><span>无法读取磁盘信息</span></div>', ""));
+    }
+    // AstrBot process
+    cards.push(sysCard(
+      "AstrBot 进程",
+      proc.pid ? "PID " + proc.pid : "",
+      '<div class="sys-kv">' +
+        "<span>内存 <b>" + fmtBytes(proc.rss_bytes) + "</b></span>" +
+        "<span>CPU <b>" + Number(proc.cpu_percent || 0).toFixed(1) + "%</b></span>" +
+        "<span>线程 <b>" + Number(proc.threads || 0) + "</b></span>" +
+      "</div>",
+      "已运行 " + fmtDuration(proc.uptime_seconds)
+    ));
+    // Network
+    const sentRate = fmtRate(net.sent_rate_bps);
+    const recvRate = fmtRate(net.recv_rate_bps);
+    const netBody = (sentRate == null && recvRate == null)
+      ? '<div class="sys-kv"><span>速率采样中，下次刷新可见…</span></div>'
+      : '<div class="sys-kv">' +
+          "<span>↑ <b>" + esc(sentRate || "—") + "</b></span>" +
+          "<span>↓ <b>" + esc(recvRate || "—") + "</b></span>" +
+        "</div>";
+    cards.push(sysCard(
+      "网络吞吐",
+      "实时",
+      netBody,
+      "累计 ↑ <b>" + fmtBytes(net.sent_bytes) + "</b> · ↓ <b>" + fmtBytes(net.recv_bytes) + "</b>"
+    ));
+    // Host
+    cards.push(sysCard(
+      "主机运行",
+      host.hostname || "",
+      '<div class="sys-kv"><span>已开机 <b>' + fmtDuration(host.uptime_seconds) + "</b></span></div>",
+      esc([host.platform, host.python ? "Python " + host.python : ""].filter(Boolean).join(" · "))
+    ));
+    box.innerHTML = '<div class="sys-grid">' + cards.join("") + "</div>";
+  }
+
   function channelLabel(name) {
     const raw = String(name || "");
     if (raw === "email") return "邮件";
@@ -988,6 +1149,7 @@
   function render(d) {
     state.data = d;
     state.loaded = true;
+    renderSystem(d);
     renderHero(d);
     renderStats(d);
     renderTargets(d);
@@ -1371,6 +1533,8 @@
   function showBridgeMissing() {
     showNotice("未检测到 AstrBot 视图桥接，请从 AstrBot WebUI 的「插件 → QQ 看门狗 → 状态看板」打开此页面。", true);
     $("heroChips").innerHTML = '<span class="chip">等待 AstrBot WebUI 连接</span>';
+    if ($("sysUpdated")) $("sysUpdated").textContent = "等待连接";
+    if ($("sysContent")) $("sysContent").innerHTML = '<div class="sys-empty">等待从 AstrBot WebUI 打开此视图</div>';
     $("targets").innerHTML = '<div class="panel" style="grid-column:1/-1;margin-top:0"><div class="empty">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>' +
       "请从 AstrBot WebUI 中打开此视图</div></div>";

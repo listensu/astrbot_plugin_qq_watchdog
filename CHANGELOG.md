@@ -9,6 +9,7 @@
 
 - **显示名精简**：`display_name` 由「QQ 看门狗」改为「看门狗监控」。
 - **仓库改名**：GitHub 仓库由 `listensu/astrbot_plugin_qq_watchdog` 改名为 `listensu/astrbot_plugin_watchdog`（旧地址自动跳转）；`metadata.yaml` 的 `repo` 与 README/文档链接已同步。
+- **服务器状态**：状态看板顶部新增「服务器状态」面板——主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络收发速率与累计流量、主机运行时长；仅 Linux / macOS 显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 新增 `astrbot_watchdog_system_*` / `astrbot_watchdog_process_*` / `astrbot_watchdog_net_*` 指标；环境缺少 psutil 时自动降级，不影响看板其他功能。
 
 ## v1.3.1 — 2026-12-19
 

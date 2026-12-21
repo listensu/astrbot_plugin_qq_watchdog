@@ -495,7 +495,101 @@ class WebMixin:
             "1 if the channel breaker is open",
             breaker_samples,
         )
+        self._emit_system_metrics(emit)
         return "\n".join(out) + "\n"
+
+    def _emit_system_metrics(self, emit: Any) -> None:
+        """追加服务器 / 进程 / 网络指标（仅采集可用时输出）。"""
+        sys_info = self._system_snapshot()
+        if not sys_info.get("available"):
+            return
+        cpu = sys_info.get("cpu") if isinstance(sys_info.get("cpu"), dict) else {}
+        memory = (
+            sys_info.get("memory") if isinstance(sys_info.get("memory"), dict) else {}
+        )
+        disk = sys_info.get("disk") if isinstance(sys_info.get("disk"), dict) else {}
+        process = (
+            sys_info.get("process") if isinstance(sys_info.get("process"), dict) else {}
+        )
+        host = (
+            sys_info.get("system") if isinstance(sys_info.get("system"), dict) else {}
+        )
+        net = sys_info.get("net") if isinstance(sys_info.get("net"), dict) else {}
+        emit(
+            "astrbot_watchdog_system_cpu_percent",
+            "Host CPU usage percent",
+            [("", cpu.get("percent", 0.0))],
+        )
+        emit(
+            "astrbot_watchdog_system_memory_used_bytes",
+            "Host used memory in bytes",
+            [("", memory.get("used_bytes", 0))],
+        )
+        emit(
+            "astrbot_watchdog_system_memory_total_bytes",
+            "Host total memory in bytes",
+            [("", memory.get("total_bytes", 0))],
+        )
+        emit(
+            "astrbot_watchdog_system_memory_percent",
+            "Host memory usage percent",
+            [("", memory.get("percent", 0.0))],
+        )
+        if disk:
+            emit(
+                "astrbot_watchdog_system_disk_used_bytes",
+                "Used bytes on the AstrBot data partition",
+                [("", disk.get("used_bytes", 0))],
+            )
+            emit(
+                "astrbot_watchdog_system_disk_total_bytes",
+                "Total bytes on the AstrBot data partition",
+                [("", disk.get("total_bytes", 0))],
+            )
+            emit(
+                "astrbot_watchdog_system_disk_percent",
+                "Disk usage percent on the AstrBot data partition",
+                [("", disk.get("percent", 0.0))],
+            )
+        emit(
+            "astrbot_watchdog_process_rss_bytes",
+            "AstrBot process resident memory in bytes",
+            [("", process.get("rss_bytes", 0))],
+        )
+        emit(
+            "astrbot_watchdog_process_cpu_percent",
+            "AstrBot process CPU percent (normalized by core count)",
+            [("", process.get("cpu_percent", 0.0))],
+        )
+        emit(
+            "astrbot_watchdog_system_uptime_seconds",
+            "Host uptime in seconds",
+            [("", host.get("uptime_seconds", 0))],
+        )
+        sent_rate = net.get("sent_rate_bps")
+        recv_rate = net.get("recv_rate_bps")
+        if sent_rate is not None and recv_rate is not None:
+            emit(
+                "astrbot_watchdog_net_sent_rate_bytes_per_second",
+                "Host network send rate in bytes per second",
+                [("", sent_rate)],
+            )
+            emit(
+                "astrbot_watchdog_net_recv_rate_bytes_per_second",
+                "Host network receive rate in bytes per second",
+                [("", recv_rate)],
+            )
+
+    def _system_snapshot(self) -> dict[str, Any]:
+        """采集服务器/进程状态；psutil 缺失或采集失败时降级返回 available=False。"""
+        sampler = getattr(self, "_sys_sampler", None)
+        if sampler is None:
+            return {"available": False, "reason": "未初始化"}
+        try:
+            return sampler.collect()
+        except Exception as exc:  # noqa: BLE001 - 系统状态采集失败不影响看板主功能
+            self.logger.warning("采集服务器状态失败: %s", exc)
+            return {"available": False, "reason": str(exc)}
 
     def _dashboard_payload(self) -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
@@ -549,5 +643,6 @@ class WebMixin:
             "breaker": self._breaker.snapshot(),
             "channels": channels,
             "events": events,
+            "system": self._system_snapshot(),
             "now": now,
         }
