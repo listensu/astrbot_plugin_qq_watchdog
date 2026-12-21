@@ -17,8 +17,10 @@ from .utils import _day_key
 from .utils import _empty_day
 from .utils import _fmt_ts
 from .utils import _is_quiet_now
+from .utils import _maintenance_state
 from .utils import _now_text
 from .utils import _parse_hhmm
+from .utils import _parse_weekdays
 from .utils import _safe_int
 from datetime import datetime
 from typing import Any
@@ -34,10 +36,11 @@ class WatchMixin:
         while not self._stop_event.is_set():
             interval = max(5, int(self._cfg("probe_interval", 30)))
             try:
+                self._record_system_history()
                 if self._cfg("enabled", True):
                     await self._run_probe_cycle()
                 else:
-                    await self._maybe_daily_summary()
+                    await self._maybe_scheduled_reports()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -78,12 +81,7 @@ class WatchMixin:
             raise
         except Exception as exc:  # noqa: BLE001 - 群事件巡检失败不影响主监控
             self.logger.warning("群事件巡检异常: %s: %s", type(exc).__name__, exc)
-        try:
-            await self._maybe_daily_summary()
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            self.logger.warning("每日摘要异常: %s: %s", type(exc).__name__, exc)
+        await self._maybe_scheduled_reports()
 
     async def _run_target_cycle(
         self, target: str, sm: WatchStateMachine, probe: Any
@@ -92,10 +90,15 @@ class WatchMixin:
         # 平台实例可能在 initialize 之后才加载完成，每轮动态解析实例 ID。
         probe.platform_id = self._resolve_platform_id(target)
         result = await probe.probe()
-        muted = sm.is_muted() or self._quiet_now()
-        # 下线告警视为紧急：静默时段仍可发送（可配置）。
+        maintenance = self._maintenance_active()
+        muted = sm.is_muted() or self._quiet_now() or maintenance
+        # 下线告警视为紧急：静默时段仍可发送（可配置）；计划维护窗口内一律不发。
         urgent = result is not None and not result.ok
-        urgent_ok = urgent and bool(self._cfg("quiet_urgent_exception", True))
+        urgent_ok = (
+            urgent
+            and bool(self._cfg("quiet_urgent_exception", True))
+            and not maintenance
+        )
         prev_last_alert = float(sm.snapshot.last_alert_ts or 0.0)
         prev_alert_count = int(sm.snapshot.alert_count or 0)
         transition = sm.on_probe(
@@ -108,10 +111,12 @@ class WatchMixin:
         event_duration = self._record_transition_stats(transition, sm, target)
 
         if transition.event == "recover":
-            # 恢复后清除本次离线的确认/升级级别，下次掉线重新计时。
+            # 恢复后清除本次离线的确认/升级级别与归因，下次掉线重新计时。
             sm.snapshot.acked = False
             sm.snapshot.escalated = False
             sm.snapshot.escalate_level = 0
+            sm.snapshot.offline_cause = ""
+            sm.snapshot.offline_cause_ts = 0.0
 
         if transition.changed:
             self.logger.info(
@@ -185,6 +190,10 @@ class WatchMixin:
             alert_event = None
             sm.snapshot.last_alert_ts = prev_last_alert
             sm.snapshot.alert_count = prev_alert_count
+
+        # 离线归因：每个离线周期只检测一次本机外网连通性（区分适配器异常与本机断网）。
+        if sm.state == WatchState.OFFLINE and not sm.snapshot.offline_cause:
+            await self._resolve_offline_cause(sm)
 
         # 持久化快照（每次探活都写，保证 last_probe 等字段最新）。
         self._persist_target_state(target, sm)
@@ -473,6 +482,90 @@ class WatchMixin:
             self._cfg("quiet_dates", []),
             now,
         )
+
+    def _maintenance_now(self, now: Any = None) -> tuple[bool, datetime | None]:
+        """当前是否处于计划维护窗口内；返回 (是否生效, 结束时间)。"""
+        return _maintenance_state(self._cfg("maintenance_windows", ""), now)
+
+    def _maintenance_active(self, now: Any = None) -> bool:
+        """当前是否处于计划维护窗口（期间暂停所有告警）。"""
+        return self._maintenance_now(now)[0]
+
+    def _record_system_history(self) -> None:
+        """探活周期追加一个服务器指标趋势点（失败不影响主循环）。"""
+        sampler = getattr(self, "_sys_sampler", None)
+        if sampler is None:
+            return
+        try:
+            sampler.sample_history()
+        except Exception as exc:  # noqa: BLE001 - 趋势采样失败不影响监控
+            self.logger.warning("记录系统趋势采样失败: %s: %s", type(exc).__name__, exc)
+
+    async def _resolve_offline_cause(self, sm: WatchStateMachine | None = None) -> str:
+        """探测本机外网连通性并记录离线归因（每个离线周期一次）。"""
+        sm = sm or self.sm
+        snap = sm.snapshot
+        code = "unknown"
+        if bool(self._cfg("connectivity_check_enable", True)):
+            try:
+                from .probe import check_external_connectivity
+
+                result = await check_external_connectivity(
+                    self._cfg("connectivity_check_urls", ""),
+                    float(self._cfg("connectivity_timeout", 3) or 3),
+                )
+                if result.reachable is True:
+                    code = "target_only"
+                elif result.reachable is False:
+                    code = "host_network"
+                self.logger.info("离线归因：%s（%s）", code, result.reason or "—")
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - 归因失败按未判定处理
+                self.logger.warning("离线归因探测异常: %s: %s", type(exc).__name__, exc)
+        snap.offline_cause = code
+        snap.offline_cause_ts = time.time()
+        return code
+
+    async def _maybe_scheduled_reports(self, now: datetime | None = None) -> None:
+        """发送到点的每日摘要 / 周报（单类异常不影响另一类）。"""
+        jobs = (
+            ("每日摘要", self._maybe_daily_summary),
+            ("周报", self._maybe_weekly_summary),
+        )
+        for label, fn in jobs:
+            try:
+                await fn(now)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning("%s异常: %s: %s", label, type(exc).__name__, exc)
+
+    async def _maybe_weekly_summary(self, now: datetime | None = None) -> bool:
+        """到点后每周发送一次近 7/30 天周报；已发过返回 False。"""
+        if not bool(self._cfg("weekly_summary_enable", False)):
+            return False
+        weekdays = _parse_weekdays(self._cfg("weekly_summary_weekday", "mon"))
+        if not weekdays:
+            weekdays = {0}
+        parsed = _parse_hhmm(self._cfg("weekly_summary_time", "09:00"))
+        if parsed is None:
+            return False
+        now = now or datetime.now()
+        if now.weekday() not in weekdays:
+            return False
+        if (now.hour, now.minute) < parsed:
+            return False
+        today = now.strftime("%Y-%m-%d")
+        meta = self.store.get_meta()
+        if meta.get("weekly_summary_date") == today:
+            return False
+        title, body = await self._render_weekly_summary(now)
+        await self._send_rendered("weekly", title, body, "weekly")
+        meta["weekly_summary_date"] = today
+        self.store.set_meta(meta)
+        self.logger.info("已发送周报（%s）", today)
+        return True
 
     def _undelivered_retry_base(self) -> int:
         """自动补发的基础间隔（秒）；0 表示不自动补发。"""

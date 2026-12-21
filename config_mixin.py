@@ -148,6 +148,8 @@ class ConfigMixin:
                 "url": str(self._cfg("webhook_url", "")),
                 "secret": str(self._cfg("webhook_secret", "")),
                 "webhook_type": str(self._cfg("webhook_type", "generic") or "generic"),
+                "template": str(self._cfg("webhook_template", "") or ""),
+                "sign": bool(self._cfg("webhook_sign_enable", False)),
             },
             platform_name: platform_sub,
             # 另一个平台渠道保持关闭，供 /wd_bind 等列举时使用。

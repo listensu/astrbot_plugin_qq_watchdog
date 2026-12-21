@@ -68,6 +68,59 @@ class AlertMixin:
             )
         return title, "\n".join(lines) if lines else title
 
+    async def _render_weekly_summary(
+        self, now: datetime | None = None
+    ) -> tuple[str, str]:
+        """渲染周报：近 7 天与近 30 天可用率 / 掉线次数 / 离线时长。"""
+        now = now or datetime.now()
+        now_ts = now.timestamp()
+        umo = str(self._cfg("platform_umo", "") or "") or None
+        locale = await self._get_locale_for(umo)
+        title = t("weekly_title", locale, date=now.strftime("%Y-%m-%d"))
+        week_keys = [_day_key(now_ts - 86400 * (i + 1)) for i in range(7)]
+        month_keys = [_day_key(now_ts - 86400 * (i + 1)) for i in range(30)]
+        lines: list[str] = []
+        for tgt in self._targets:
+            bucket = self._stats_bucket(tgt)
+            days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+            wk = _sum_days(days, week_keys)
+            mo = _sum_days(days, month_keys)
+            up7 = max(0.0, 100.0 * (1.0 - float(wk["offline_seconds"]) / (7 * 86400.0)))
+            up30 = max(
+                0.0,
+                100.0 * (1.0 - float(mo["offline_seconds"]) / (30 * 86400.0)),
+            )
+            lines.append(
+                t(
+                    "cmd_weekly_line",
+                    locale,
+                    target=tgt,
+                    uptime7=f"{up7:.2f}",
+                    offline7=wk["offline_count"],
+                    offline_time7=(
+                        format_duration(wk["offline_seconds"], locale)
+                        if wk["offline_seconds"] > 0
+                        else "—"
+                    ),
+                    uptime30=f"{up30:.2f}",
+                )
+            )
+        body = "\n".join(lines) if lines else t("cmd_weekly_none", locale)
+        return title, body
+
+    def _cause_label(self, code: str, locale: str = "zh-CN") -> str:
+        """把 offline_cause 代码转为当前语言的说明。"""
+        code = str(code or "")
+        if code == "target_only":
+            key = "cause_target_only"
+        elif code == "host_network":
+            key = "cause_host_network"
+        elif not bool(self._cfg("connectivity_check_enable", True)):
+            key = "cause_disabled"
+        else:
+            key = "cause_unknown"
+        return t(key, locale)
+
     # ------------------------------------------------------------------
     # 告警渲染与分发
     # ------------------------------------------------------------------
@@ -82,6 +135,7 @@ class AlertMixin:
         target: str | None = None,
         flap_count: int = 0,
         level: int = 0,
+        cause: str = "",
     ) -> tuple[str, str]:
         """渲染标题与正文。event: offline / recover / repeat / test。
 
@@ -157,6 +211,7 @@ class AlertMixin:
                 _safe_int(self._cfg("flap_window", 0), 0), locale
             ),
             "level": level,
+            "cause": self._cause_label(cause, locale) if is_off else "—",
         }
 
         # 按事件类型选择 WebUI 自定义模板；空串用内置文案，非法占位符回退内置。
@@ -283,6 +338,12 @@ class AlertMixin:
                         webhook_type=str(
                             sub.get("webhook_type", "generic") or "generic"
                         ),
+                        template=str(
+                            sub.get("webhook_template", sub.get("template", "")) or ""
+                        ),
+                        sign=bool(
+                            sub.get("webhook_sign_enable", sub.get("sign", False))
+                        ),
                     )
                 )
         return result
@@ -360,6 +421,7 @@ class AlertMixin:
             target=target_label,
             flap_count=int(sm.snapshot.flap_count or 0),
             level=int(sm.snapshot.escalate_level or 0),
+            cause=str(sm.snapshot.offline_cause or ""),
         )
         await self._send_rendered(event, title, body, target_label, channels=channels)
 
@@ -381,6 +443,9 @@ class AlertMixin:
                         target=target,
                         failures=sm.snapshot.fail_streak,
                         reason=sm.snapshot.last_error or "unknown",
+                        cause=self._cause_label(
+                            str(sm.snapshot.offline_cause or ""), locale
+                        ),
                     )
                 )
             title = t("alert_title_agg_offline", locale, n=len(items))

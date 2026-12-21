@@ -13,6 +13,7 @@ from .utils import _day_key
 from .utils import _metrics_label
 from .utils import _safe_int
 from .utils import _sum_days
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -591,6 +592,64 @@ class WebMixin:
             self.logger.warning("采集服务器状态失败: %s", exc)
             return {"available": False, "reason": str(exc)}
 
+    def _trend_payload(self, now: float | None = None) -> dict[str, Any]:
+        """构造看板趋势图数据：服务器指标历史点 + 近 7 天可用率。"""
+        now = time.time() if now is None else float(now)
+        sampler = getattr(self, "_sys_sampler", None)
+        system_points = sampler.history() if sampler is not None else []
+        availability: list[dict[str, Any]] = []
+        targets = list(self._targets)
+        target_n = max(1, len(targets))
+        today_start = (
+            datetime.fromtimestamp(now)
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+            .timestamp()
+        )
+        for offset in range(6, -1, -1):
+            key = _day_key(now - 86400 * offset)
+            offline_seconds = 0.0
+            offline_count = 0
+            for tgt in targets:
+                bucket = self._stats_bucket(tgt)
+                days = (
+                    bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+                )
+                row = days.get(key) if isinstance(days, dict) else None
+                if isinstance(row, dict):
+                    offline_seconds += float(row.get("offline_seconds", 0.0) or 0.0)
+                    offline_count += int(row.get("offline_count", 0) or 0)
+            span = 86400.0
+            if offset == 0:
+                # 今天按已过时长折算，避免凌晨显示可用率被整天稀释。
+                span = max(60.0, min(86400.0, now - today_start))
+            total = span * target_n
+            if total > 0:
+                uptime = max(0.0, min(100.0, 100.0 * (1.0 - offline_seconds / total)))
+            else:
+                uptime = 100.0
+            availability.append(
+                {
+                    "date": key,
+                    "label": key[5:],
+                    "uptime": round(uptime, 2),
+                    "offline_count": offline_count,
+                    "offline_seconds": round(offline_seconds, 1),
+                }
+            )
+        try:
+            maintenance_active, maintenance_until = self._maintenance_now()
+            maintenance = {
+                "active": bool(maintenance_active),
+                "until": maintenance_until.timestamp() if maintenance_until else 0.0,
+            }
+        except Exception:  # noqa: BLE001 - 维护窗口解析失败不影响看板
+            maintenance = {"active": False, "until": 0.0}
+        return {
+            "system": system_points,
+            "availability": availability,
+            "maintenance": maintenance,
+        }
+
     def _dashboard_payload(self) -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
         now = time.time()
@@ -619,6 +678,8 @@ class WebMixin:
                     "week_offline": week["offline_count"],
                     "week_offline_seconds": week["offline_seconds"],
                     "week_max_offline_seconds": week["max_offline_seconds"],
+                    "offline_cause": str(sm_obj.snapshot.offline_cause or ""),
+                    "offline_cause_ts": float(sm_obj.snapshot.offline_cause_ts or 0.0),
                 }
             )
         events: list[dict[str, Any]] = []
@@ -644,5 +705,6 @@ class WebMixin:
             "channels": channels,
             "events": events,
             "system": self._system_snapshot(),
+            "trend": self._trend_payload(now),
             "now": now,
         }

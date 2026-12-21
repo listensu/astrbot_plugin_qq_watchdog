@@ -40,6 +40,7 @@ from .utils import _empty_day  # noqa: F401
 from .utils import _fmt_ts
 from .utils import _in_quiet_hours  # noqa: F401
 from .utils import _is_quiet_now  # noqa: F401
+from .utils import _maintenance_config_error
 from .utils import _metrics_label  # noqa: F401
 from .utils import _now_text  # noqa: F401
 from .utils import _parse_hhmm
@@ -990,9 +991,17 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
         daily_time = str(self._cfg("daily_summary_time", "08:00") or "")
         if daily_time and _parse_hhmm(daily_time) is None:
             issues.append(t("chk_daily_time_bad", locale, value=daily_time))
+        weekly_time = str(self._cfg("weekly_summary_time", "09:00") or "")
+        if weekly_time and _parse_hhmm(weekly_time) is None:
+            issues.append(t("chk_weekly_time_bad", locale, value=weekly_time))
         quiet_bad = _quiet_config_error(self._cfg("quiet_hours", ""))
         if quiet_bad:
             issues.append(t("chk_quiet_bad", locale, value=quiet_bad))
+        maintenance_bad = _maintenance_config_error(
+            self._cfg("maintenance_windows", "")
+        )
+        if maintenance_bad:
+            issues.append(t("chk_maintenance_bad", locale, value=maintenance_bad))
         issues.extend(self._qq_official_check_issues(locale, insts))
         return issues
 
@@ -1102,7 +1111,17 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
             "flap_hits": _safe_int(self._cfg("flap_hits", 3), 3),
             "daily_summary_enable": bool(self._cfg("daily_summary_enable", False)),
             "daily_summary_time": str(self._cfg("daily_summary_time", "08:00")),
+            "weekly_summary_enable": bool(self._cfg("weekly_summary_enable", False)),
+            "weekly_summary_weekday": str(
+                self._cfg("weekly_summary_weekday", "mon") or "mon"
+            ),
+            "weekly_summary_time": str(self._cfg("weekly_summary_time", "09:00")),
             "quiet_hours": str(self._cfg("quiet_hours", "")),
+            "maintenance_windows": str(self._cfg("maintenance_windows", "")),
+            "connectivity_check_enable": bool(
+                self._cfg("connectivity_check_enable", True)
+            ),
+            "webhook_sign_enable": bool(self._cfg("webhook_sign_enable", False)),
         }
         return {
             "exported_at": now,

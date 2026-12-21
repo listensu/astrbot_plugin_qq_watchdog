@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -30,6 +31,71 @@ class ProbeResult:
     method: str  # instance / http / heartbeat / none
     reason: str = ""
     detail: dict[str, Any] | None = None
+
+
+@dataclass
+class ConnectivityResult:
+    """本机外网连通性判定结果（断网归因用）。"""
+
+    reachable: bool | None
+    endpoint: str = ""
+    reason: str = ""
+    latency_ms: float = 0.0
+
+
+def _parse_endpoints(urls: Any) -> list[str]:
+    """把配置中的探测地址（字符串或列表）解析为去重后的 URL 列表。"""
+    if isinstance(urls, str):
+        raw_items = re.split(r"[,，;；\n]+", urls)
+    elif isinstance(urls, (list, tuple)):
+        raw_items = [str(item) for item in urls]
+    else:
+        raw_items = []
+    result: list[str] = []
+    for item in raw_items:
+        url = item.strip()
+        if url and url not in result:
+            result.append(url)
+    return result
+
+
+async def check_external_connectivity(
+    urls: Any, timeout: float = 3.0
+) -> ConnectivityResult:
+    """依次探测外网地址：任一地址返回 HTTP <500 即判定本机外网可达。
+
+    仅用于掉线归因（QQ 适配器异常 vs 本机断网），全部失败时 reachable=False，
+    未配置地址返回 reachable=None。
+    """
+    endpoints = _parse_endpoints(urls)
+    if not endpoints:
+        return ConnectivityResult(reachable=None, reason="未配置外网探测地址")
+    timeout = max(0.2, float(timeout or 3.0))
+    last_reason = ""
+    for url in endpoints:
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout, follow_redirects=False
+            ) as client:
+                resp = await asyncio.wait_for(client.get(url), timeout=timeout)
+            elapsed = (time.monotonic() - started) * 1000.0
+            # 能收到 HTTP 响应（含 3xx/4xx）说明本机到外网链路可达。
+            if int(resp.status_code) < 500:
+                return ConnectivityResult(
+                    reachable=True,
+                    endpoint=url,
+                    reason=f"HTTP {resp.status_code}",
+                    latency_ms=round(elapsed, 1),
+                )
+            last_reason = f"{url} HTTP {resp.status_code}"
+        except asyncio.TimeoutError:
+            last_reason = f"{url} 超时（{timeout:g}s）"
+        except Exception as exc:  # noqa: BLE001 - 探测异常视为该地址不可达
+            last_reason = f"{url} {type(exc).__name__}"
+    return ConnectivityResult(
+        reachable=False, reason=last_reason or "全部探测地址不可达"
+    )
 
 
 class PlatformProbe:

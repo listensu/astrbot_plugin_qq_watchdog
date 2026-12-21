@@ -298,6 +298,34 @@
   .sys-empty { padding: 18px 12px; text-align: center; font-size: 12.5px; color: var(--muted-2); }
   .sys-loading { padding: 18px 12px; text-align: center; font-size: 12.5px; color: var(--muted-2); }
 
+  /* ---------- trends ---------- */
+  .trend-panel { margin-top: 0; margin-bottom: 16px; }
+  .trend-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px; }
+  .trend-card {
+    background: rgba(9, 14, 26, 0.36); border: 1px solid rgba(148, 163, 184, 0.1);
+    border-radius: 13px; padding: 12px 14px 10px; min-width: 0;
+  }
+  .trend-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .trend-title { font-size: 11.5px; font-weight: 650; color: var(--muted); letter-spacing: 0.02em; }
+  .trend-legend { display: flex; align-items: center; gap: 11px; font-size: 11px; color: var(--muted-2); white-space: nowrap; }
+  .trend-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .trend-chart { display: block; width: 100%; height: 154px; overflow: visible; }
+  .trend-empty { padding: 46px 8px; text-align: center; font-size: 12px; color: var(--muted-2); }
+  .trend-bars { display: flex; align-items: flex-end; gap: 7px; height: 154px; padding: 4px 2px 0; }
+  .trend-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .trend-bar-track {
+    width: 100%; max-width: 28px; height: 116px; border-radius: 8px;
+    background: rgba(148, 163, 184, 0.13); display: flex; align-items: flex-end; overflow: hidden;
+  }
+  .trend-bar-fill { width: 100%; border-radius: 8px 8px 0 0; min-height: 3px; background: linear-gradient(180deg, #60a5fa, #2563eb); }
+  .trend-bar-fill.warn { background: linear-gradient(180deg, #fbbf24, #d97706); }
+  .trend-bar-fill.bad { background: linear-gradient(180deg, #fb7185, #e11d48); }
+  .trend-bar-val { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .trend-bar-label { font-size: 10.5px; color: var(--muted-2); white-space: nowrap; }
+  @media (max-width: 820px) {
+    .trend-grid { grid-template-columns: 1fr; }
+  }
+
   .skeleton-card {
     height: 224px; border-radius: 18px; border: 1px solid var(--border);
     background: linear-gradient(100deg, rgba(148, 163, 184, 0.055) 20%, rgba(148, 163, 184, 0.13) 40%, rgba(148, 163, 184, 0.055) 60%);
@@ -559,6 +587,32 @@
     </div>
   </section>
 
+  <section class="panel trend-panel" aria-label="运行趋势" id="trendPanel">
+    <div class="panel-head">
+      <h2>运行趋势 <span class="panel-sub">服务器资源历史与近 7 天可用率</span></h2>
+      <span class="count-pill" id="trendUpdated">加载中…</span>
+    </div>
+    <div class="trend-grid">
+      <div class="trend-card">
+        <div class="trend-head">
+          <span class="trend-title">CPU / 内存使用率</span>
+          <span class="trend-legend">
+            <span><i style="background:#60a5fa"></i>CPU</span>
+            <span><i style="background:#34d399"></i>内存</span>
+          </span>
+        </div>
+        <div id="trendSystemChart" class="trend-empty">趋势采样中…</div>
+      </div>
+      <div class="trend-card">
+        <div class="trend-head">
+          <span class="trend-title">近 7 天可用率</span>
+          <span class="trend-legend">每日可用率</span>
+        </div>
+        <div id="trendAvailChart" class="trend-empty">加载中…</div>
+      </div>
+    </div>
+  </section>
+
   <section class="hero">
     <svg class="hero-art" viewBox="0 0 270 230" aria-hidden="true">
       <circle cx="185" cy="116" r="78" fill="rgba(59,130,246,.14)" />
@@ -730,6 +784,7 @@
         "probe_interval", "offline_threshold", "online_threshold",
         "alert_cooldown", "repeat_alert_interval", "undelivered_retry_interval",
         "heartbeat_timeout", "probe_timeout", "http_status_url",
+        "connectivity_check_enable", "connectivity_check_urls", "connectivity_timeout",
         "check_login_info", "watch_groups", "group_idle_timeout", "check_group_events"
       ]
     },
@@ -742,6 +797,7 @@
         "email_enable", "email_smtp_host", "email_smtp_port", "email_use_ssl",
         "email_username", "email_password", "email_sender", "email_recipients",
         "webhook_enable", "webhook_url", "webhook_secret", "webhook_type",
+        "webhook_template", "webhook_sign_enable",
         "platform_enable", "platform_channel", "platform_umo",
         "channel_order", "dispatch_mode", "channel_retries",
         "channel_breaker_threshold", "channel_breaker_cooldown"
@@ -750,13 +806,16 @@
     {
       id: "policy",
       title: "告警策略",
-      desc: "静默时段、ACK 与升级链、聚合、抖动抑制、每日摘要与管理员限制",
+      desc: "静默时段/维护窗口、ACK 与升级链、聚合、抖动抑制、每日摘要/周报与管理员限制",
       open: true,
       keys: [
         "quiet_hours", "quiet_urgent_exception", "quiet_weekdays", "quiet_dates",
+        "maintenance_windows",
         "escalate_after", "escalate_channels", "escalate_stages",
         "aggregate_alerts", "flap_window", "flap_hits",
-        "daily_summary_enable", "daily_summary_time", "admins_only"
+        "daily_summary_enable", "daily_summary_time",
+        "weekly_summary_enable", "weekly_summary_weekday", "weekly_summary_time",
+        "admins_only"
       ]
     },
     {
@@ -952,6 +1011,96 @@
     box.innerHTML = '<div class="sys-grid">' + cards.join("") + "</div>";
   }
 
+  function trendClock(ts) {
+    const date = new Date(Number(ts) * 1000);
+    if (Number.isNaN(date.getTime())) return "—";
+    const pad = (n) => String(n).padStart(2, "0");
+    return pad(date.getHours()) + ":" + pad(date.getMinutes());
+  }
+
+  function renderSystemTrend(points) {
+    const box = $("trendSystemChart");
+    if (!box) return;
+    const rows = (Array.isArray(points) ? points : []).filter((p) => p && Number.isFinite(Number(p.ts)));
+    if (!rows.length) {
+      box.className = "trend-empty";
+      box.innerHTML = "趋势采样中（每轮探活会记录一个点）…";
+      const updated = $("trendUpdated");
+      if (updated) updated.textContent = "等待趋势采样";
+      return;
+    }
+    const width = 520, height = 154, left = 34, right = 10, top = 10, bottom = 22;
+    const plotW = width - left - right, plotH = height - top - bottom;
+    const minTs = Math.min(...rows.map((p) => Number(p.ts)));
+    const maxTs = Math.max(...rows.map((p) => Number(p.ts)));
+    const xOf = (ts) => left + (maxTs === minTs ? plotW / 2 : ((Number(ts) - minTs) / (maxTs - minTs)) * plotW);
+    const yOf = (v) => top + (1 - Math.max(0, Math.min(100, Number(v) || 0)) / 100) * plotH;
+    const pathOf = (key) => rows.map((p, i) =>
+      (i ? "L" : "M") + xOf(p.ts).toFixed(1) + " " + yOf(p[key]).toFixed(1)
+    ).join(" ");
+    const grid = [0, 25, 50, 75, 100].map((v) =>
+      '<line x1="' + left + '" y1="' + yOf(v).toFixed(1) + '" x2="' + (width - right) + '" y2="' + yOf(v).toFixed(1) +
+      '" stroke="rgba(148,163,184,0.14)" stroke-width="1"/>' +
+      '<text x="' + (left - 6) + '" y="' + (yOf(v) + 3).toFixed(1) +
+      '" text-anchor="end" font-size="9" fill="#64748b">' + v + "</text>"
+    ).join("");
+    const last = rows[rows.length - 1] || {};
+    const dots = ["cpu", "memory"].map((key) => {
+      const p = rows[rows.length - 1];
+      if (!p) return "";
+      const color = key === "cpu" ? "#60a5fa" : "#34d399";
+      return '<circle cx="' + xOf(p.ts).toFixed(1) + '" cy="' + yOf(p[key]).toFixed(1) +
+        '" r="3" fill="' + color + '"/>';
+    }).join("");
+    const xLabels =
+      '<text x="' + left + '" y="' + (height - 5) + '" font-size="9" fill="#64748b">' + esc(trendClock(minTs)) + "</text>" +
+      (maxTs !== minTs
+        ? '<text x="' + (width - right) + '" y="' + (height - 5) + '" text-anchor="end" font-size="9" fill="#64748b">' + esc(trendClock(maxTs)) + "</text>"
+        : "");
+    box.className = "";
+    box.innerHTML =
+      '<svg class="trend-chart" viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="CPU 与内存使用率趋势">' +
+        grid +
+        '<path d="' + pathOf("cpu") + '" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+        '<path d="' + pathOf("memory") + '" fill="none" stroke="#34d399" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+        dots + xLabels +
+      "</svg>";
+    const updated = $("trendUpdated");
+    if (updated) {
+      updated.textContent = rows.length + " 个采样点 · CPU " + Number(last.cpu || 0).toFixed(1) +
+        "% / 内存 " + Number(last.memory || 0).toFixed(1) + "%";
+    }
+  }
+
+  function renderAvailabilityTrend(rows) {
+    const box = $("trendAvailChart");
+    if (!box) return;
+    const list = (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === "object");
+    if (!list.length) {
+      box.className = "trend-empty";
+      box.innerHTML = "暂无可用率数据";
+      return;
+    }
+    box.className = "";
+    box.innerHTML = '<div class="trend-bars">' + list.map((r) => {
+      const up = Math.max(0, Math.min(100, Number(r.uptime) || 0));
+      const cls = up >= 99 ? "" : up >= 95 ? "warn" : "bad";
+      const label = String(r.label || r.date || "");
+      const title = label + " 可用率 " + up.toFixed(2) + "% · 掉线 " + Number(r.offline_count || 0) + " 次";
+      return '<div class="trend-bar-col" title="' + esc(title) + '">' +
+        '<span class="trend-bar-val">' + up.toFixed(1) + "%</span>" +
+        '<div class="trend-bar-track"><div class="trend-bar-fill ' + cls + '" style="height:' + Math.max(2, up).toFixed(1) + '%"></div></div>' +
+        '<span class="trend-bar-label">' + esc(label) + "</span>" +
+        "</div>";
+    }).join("") + "</div>";
+  }
+
+  function renderTrend(d) {
+    const trend = d && d.trend && typeof d.trend === "object" ? d.trend : {};
+    renderSystemTrend(trend.system);
+    renderAvailabilityTrend(trend.availability);
+  }
+
   function channelLabel(name) {
     const raw = String(name || "");
     if (raw === "email") return "邮件";
@@ -1005,6 +1154,10 @@
     parts.push('<span class="chip" title="' + esc(channels.map(channelLabel).join("、")) + '">渠道 <b>' + channels.length + "</b></span>");
     if (breaker.length) {
       parts.push('<span class="chip bad">熔断 <b>' + breaker.length + "</b></span>");
+    }
+    const maint = d.trend && d.trend.maintenance;
+    if (maint && maint.active) {
+      parts.push('<span class="chip" title="计划维护窗口内暂停所有告警"><i class="dot"></i>维护静默至 <b>' + esc(fmtClock(maint.until)) + "</b></span>");
     }
     if (undelivered > 0) {
       parts.push('<span class="chip bad">未送达 <b>' + undelivered + "</b></span>");
@@ -1073,6 +1226,10 @@
       }
       if (t.escalated) {
         flags.push('<span class="flag flag-amber">已升级' + (Number(t.escalate_level) > 0 ? " L" + Number(t.escalate_level) : "") + "</span>");
+      }
+      const causeMap = { target_only: "适配器异常", host_network: "本机断网", unknown: "原因未判定" };
+      if (rawState === "OFFLINE" && t.offline_cause) {
+        flags.push('<span class="flag flag-amber" title="断网归因：外网连通性探测结果">' + esc(causeMap[String(t.offline_cause)] || "原因未判定") + "</span>");
       }
       const flagHtml = flags.length
         ? flags.join("")
@@ -1150,6 +1307,7 @@
     state.data = d;
     state.loaded = true;
     renderSystem(d);
+    renderTrend(d);
     renderHero(d);
     renderStats(d);
     renderTargets(d);

@@ -12,6 +12,11 @@
 - **服务器状态**：状态看板顶部新增「服务器状态」面板——主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络收发速率与累计流量、主机运行时长；仅 Linux / macOS 显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 新增 `astrbot_watchdog_system_*` / `astrbot_watchdog_process_*` / `astrbot_watchdog_net_*` 指标；环境缺少 psutil 时自动降级，不影响看板其他功能。
 - **帮助排版**：`/wd_help` 改为分组分行显示（查看 / 操作 / 中文别名），每条命令附简短说明，并按会话语言自动切换中英文。
 - **服务器状态命令**：新增 `/wd_sys`（中文别名 `/看门狗系统`）——聊天中查看服务器 CPU / 内存 / 磁盘、AstrBot 进程 CPU / 内存 / 线程 / 运行时长、网络速率与累计流量、插件数据目录大小。
+- **计划维护窗口**：新增 `maintenance_windows`（定时静默），支持 `YYYY-MM-DD HH:MM-HH:MM`、`MM-DD HH:MM-HH:MM` 与显式起止区间；窗口内暂停所有告警（含紧急），仍正常探活并记录状态/统计；看板显示维护静默状态。
+- **Webhook 自定义模板与签名**：新增 `webhook_template`（`$title` `$text` `$content` `$timestamp`，非法模板自动回退预设）与 `webhook_sign_enable`（`X-Watchdog-Timestamp` + `X-Watchdog-Signature: sha256=HMAC(secret, 时间戳.紧凑JSON正文)`）。
+- **每周周报**：新增 `weekly_summary_enable` / `weekly_summary_weekday` / `weekly_summary_time`，每周指定星期推送近 7 天与近 30 天可用率、掉线次数与离线时长。
+- **断网归因**：新增 `connectivity_check_enable` / `connectivity_check_urls` / `connectivity_timeout`；掉线时探测本机外网，区分「被监控端/适配器异常」与「本机断网」，写入告警「原因判定」、模板 `{cause}`、聚合告警与看板目标标签；每个离线周期只探测一次。
+- **看板趋势图**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一次，保留最近 240 点）与近 7 天可用率柱状图。
 
 ## v1.3.1 — 2026-12-19
 

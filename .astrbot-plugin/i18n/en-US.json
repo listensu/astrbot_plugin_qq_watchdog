@@ -67,6 +67,14 @@
         "ntfy"
       ]
     },
+    "webhook_template": {
+      "description": "　└ Custom JSON template (optional)",
+      "hint": "Empty uses the preset format; when set it overrides the request body. Placeholders inside JSON quotes: $title / $text / $content / $timestamp; invalid JSON falls back to the preset."
+    },
+    "webhook_sign_enable": {
+      "description": "　└ Add HMAC signature to JSON requests",
+      "hint": "When enabled with a non-empty secret, JSON requests include X-Watchdog-Timestamp and X-Watchdog-Signature: sha256=<hex> (HMAC-SHA256 of '<timestamp>.<compact JSON body>')."
+    },
     "platform_enable": {
       "description": "3. Platform session channel: enable",
       "hint": "Recommended primary channel: alerts go to the official bot session so they still arrive after the monitored adapter drops. qq_official (official QQ bot) supports proactive messages since v4.30.5: private chats work directly; group chats require the bot to have received a message in that group first and are subject to official proactive-message permissions/quotas. Keep email/Webhook as fallback and verify with /wd_test platform."
@@ -141,6 +149,27 @@
       "description": "Daily summary time (HH:MM)",
       "hint": "Local time; sent on the first probe cycle after that time each day."
     },
+    "weekly_summary_enable": {
+      "description": "Weekly scheduled report",
+      "hint": "Send each target's 7-day and 30-day uptime, outage count and offline duration via existing channels at the chosen weekday/time."
+    },
+    "weekly_summary_weekday": {
+      "description": "Weekly report weekday",
+      "labels": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "hint": "Local time; works with the weekly switch and send time."
+    },
+    "weekly_summary_time": {
+      "description": "Weekly report time (HH:MM)",
+      "hint": "Local time; sent once on the first probe cycle after the time is reached."
+    },
     "watch_target": {
       "description": "Monitored adapter (type or instance ID)",
       "hint": "Default aiocqhttp (OneBot v11). Enter an adapter type (first instance of that type) or an instance ID from the WebUI bots page; a wrong value causes false offline alerts. Use /wd_probe to verify."
@@ -189,6 +218,18 @@
       "description": "Per-probe network timeout (seconds)",
       "hint": "Max wait for a single network request."
     },
+    "connectivity_check_enable": {
+      "description": "Outage attribution: check host internet connectivity",
+      "hint": "On outage, probe external URLs to tell target/adapter failure from host network loss; shown in alert 'Cause' and dashboard; once per offline episode."
+    },
+    "connectivity_check_urls": {
+      "description": "External probe URLs (comma or newline separated)",
+      "hint": "Tried in order; any HTTP response <500 means the host network is reachable. Prefer lightweight 204 endpoints."
+    },
+    "connectivity_timeout": {
+      "description": "External probe timeout (seconds)",
+      "hint": "Maximum wait per probe URL."
+    },
     "http_status_url": {
       "description": "Adapter HTTP /get_status URL",
       "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only."
@@ -234,25 +275,29 @@
       "description": "All-day quiet dates (holidays)",
       "hint": "Full-day quiet on these dates (MM-DD or YYYY-MM-DD, e.g. 12-25, 2027-01-01); leave empty to disable."
     },
+    "maintenance_windows": {
+      "description": "Planned maintenance windows (scheduled silence)",
+      "hint": "One per line or comma separated: YYYY-MM-DD HH:MM-HH:MM, MM-DD HH:MM-HH:MM or YYYY-MM-DD HH:MM - YYYY-MM-DD HH:MM; end <= start means next day. Suppresses all alerts (including urgent) while still probing and recording stats."
+    },
     "alert_template": {
       "description": "Outage alert template",
-      "hint": "Placeholders: {event} {target} {time} {reason} {failures} {action}"
+      "hint": "Placeholders: {event} {target} {time} {reason} {failures} {action} Also supports {cause}."
     },
     "recover_template": {
       "description": "Recovery notice template",
-      "hint": "Same placeholders as above."
+      "hint": "Same placeholders as above, plus {cause} (— on recovery)."
     },
     "repeat_template": {
       "description": "Still-offline reminder template (empty = built-in)",
-      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action}"
+      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action} Also supports {cause}."
     },
     "escalate_template": {
       "description": "Escalation template (empty = built-in)",
-      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action} {level}"
+      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action} {level} Also supports {cause}."
     },
     "flap_template": {
       "description": "Flapping template (empty = built-in)",
-      "hint": "Placeholders: {event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action}"
+      "hint": "Placeholders: {event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action} Also supports {cause}."
     },
     "aggregate_template": {
       "description": "Multi-target aggregate template (empty = built-in)",

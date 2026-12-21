@@ -2,7 +2,7 @@
 
 模板使用 str.format 占位符。告警正文的可用占位符见 ALERT_FIELDS：
     event, target, time, reason, failures, action, duration,
-    flap_count, flap_window, level
+    flap_count, flap_window, level, cause
 聚合告警模板可用字段见 AGGREGATE_FIELDS：time, lines, n, event
 命令回复一般无占位符，只有少数带 {arg}。
 """
@@ -23,6 +23,7 @@ ALERT_FIELDS = (
     "flap_count",
     "flap_window",
     "level",
+    "cause",
 )
 # 多目标聚合模板可用字段。
 AGGREGATE_FIELDS = ("time", "lines", "n", "event")
@@ -37,6 +38,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "时间：{time}\n"
             "连续失败：{failures} 次\n"
             "最后错误：{reason}\n"
+            "原因判定：{cause}\n"
             "建议操作：{action}"
         ),
         "alert_recover": (
@@ -59,6 +61,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "已持续离线：{duration}\n"
             "连续失败：{failures} 次\n"
             "最后错误：{reason}\n"
+            "原因判定：{cause}\n"
             "建议操作：{action}"
         ),
         "alert_title_agg_offline": "QQ 看门狗：{n} 个目标离线",
@@ -68,7 +71,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "{lines}\n"
             "建议操作：请检查相关协议端进程与连接，必要时重启。"
         ),
-        "agg_line_offline": "- {target}（连续失败 {failures} 次，最后错误：{reason}）",
+        "agg_line_offline": (
+            "- {target}（连续失败 {failures} 次，最后错误：{reason}；原因：{cause}）"
+        ),
         "alert_title_agg_recover": "QQ 看门狗：{n} 个目标已恢复",
         "alert_agg_recover": (
             "【QQ 看门狗 · 多目标恢复通知】\n"
@@ -91,8 +96,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "已持续离线：{duration}\n"
             "连续失败：{failures} 次\n"
             "最后错误：{reason}\n"
+            "原因判定：{cause}\n"
             "建议操作：{action}"
         ),
+        "cause_target_only": "被监控端/适配器异常（本机外网可达）",
+        "cause_host_network": "本机网络不可达（外网探测失败）",
+        "cause_unknown": "未判定",
+        "cause_disabled": "未判定（外网连通性检测未启用）",
         # 命令回复
         "cmd_status": (
             "QQ 看门狗状态\n"
@@ -253,11 +263,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "抖动窗口内掉线：{flap_count} 次（窗口 {flap_window}）\n"
             "连续失败：{failures} 次\n"
             "最后错误：{reason}\n"
+            "原因判定：{cause}\n"
             "建议操作：{action}"
         ),
         "daily_title": "QQ 看门狗 · 每日摘要（{date}）",
         "cmd_daily_line": "- {target}：昨日可用率 {uptime}%，掉线 {offline} 次，离线 {offline_time}\n",
         "cmd_daily_week": "  近 7 天可用率 {uptime}%，掉线 {offline} 次\n",
+        "weekly_title": "QQ 看门狗 · 周报（{date}）",
+        "cmd_weekly_line": "- {target}：近 7 天可用率 {uptime7}%，掉线 {offline7} 次，离线 {offline_time7}；近 30 天可用率 {uptime30}%\n",
+        "cmd_weekly_none": "暂无监控统计数据。\n",
         "alert_title_group_gone": "QQ 看门狗：机器人被移出群 {group}",
         "alert_group_gone": (
             "【QQ 看门狗 · 群事件告警】\n"
@@ -292,7 +306,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "chk_template_unknown": "模板 {field} 含未知占位符：{names}",
         "chk_escalate_bad": "escalate_stages 项无效：{detail}",
         "chk_daily_time_bad": "daily_summary_time 应为 HH:MM，当前：{value}",
+        "chk_weekly_time_bad": "weekly_summary_time 应为 HH:MM，当前：{value}",
         "chk_quiet_bad": "quiet_hours 格式无效：{value}",
+        "chk_maintenance_bad": "maintenance_windows 格式无效：{value}",
         "chk_channel": "渠道配置：{detail}",
         "chk_qq_no_umo": "平台会话渠道已启用但未绑定会话：请在 QQ 官方机器人会话中发送 /wd_bind qq_official，或填写 platform_umo",
         "chk_qq_umo_bad": "平台会话 UMO 格式无效：{umo}（应为 platform:message_type:session_id）",
@@ -311,6 +327,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Time: {time}\n"
             "Consecutive failures: {failures}\n"
             "Last error: {reason}\n"
+            "Cause: {cause}\n"
             "Suggested action: {action}"
         ),
         "alert_recover": (
@@ -333,6 +350,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Offline for: {duration}\n"
             "Consecutive failures: {failures}\n"
             "Last error: {reason}\n"
+            "Cause: {cause}\n"
             "Suggested action: {action}"
         ),
         "alert_title_agg_offline": "QQ Watchdog: {n} targets offline",
@@ -342,7 +360,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "{lines}\n"
             "Suggested action: Check the protocol adapter processes and connections, restart if needed."
         ),
-        "agg_line_offline": "- {target} (consecutive failures: {failures}, last error: {reason})",
+        "agg_line_offline": (
+            "- {target} (consecutive failures: {failures}, last error: {reason}; cause: {cause})"
+        ),
         "alert_title_agg_recover": "QQ Watchdog: {n} targets recovered",
         "alert_agg_recover": (
             "[QQ Watchdog · MULTIPLE TARGETS RECOVERED]\n"
@@ -365,8 +385,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Offline for: {duration}\n"
             "Consecutive failures: {failures}\n"
             "Last error: {reason}\n"
+            "Cause: {cause}\n"
             "Suggested action: {action}"
         ),
+        "cause_target_only": "Target/adapter offline (host network reachable)",
+        "cause_host_network": "Host network unreachable (external probe failed)",
+        "cause_unknown": "undetermined",
+        "cause_disabled": "undetermined (external connectivity check disabled)",
         "cmd_status": (
             "QQ Watchdog status\n"
             "Enabled: {enabled}\n"
@@ -526,11 +551,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Offline events in window: {flap_count} (window {flap_window})\n"
             "Consecutive failures: {failures}\n"
             "Last error: {reason}\n"
+            "Cause: {cause}\n"
             "Suggested action: {action}"
         ),
         "daily_title": "QQ Watchdog · Daily summary ({date})",
         "cmd_daily_line": "- {target}: yesterday uptime {uptime}%, {offline} outage(s), offline {offline_time}\n",
         "cmd_daily_week": "  last 7 days uptime {uptime}%, {offline} outage(s)\n",
+        "weekly_title": "QQ Watchdog · Weekly report ({date})",
+        "cmd_weekly_line": "- {target}: 7-day uptime {uptime7}%, {offline7} outage(s), offline {offline_time7}; 30-day uptime {uptime30}%\n",
+        "cmd_weekly_none": "No monitoring statistics yet.\n",
         "alert_title_group_gone": "QQ Watchdog: bot removed from group {group}",
         "alert_group_gone": (
             "[QQ Watchdog · GROUP EVENT]\n"
@@ -565,7 +594,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "chk_template_unknown": "Template {field} has unknown placeholders: {names}",
         "chk_escalate_bad": "Invalid escalate_stages item: {detail}",
         "chk_daily_time_bad": "daily_summary_time must be HH:MM, got: {value}",
+        "chk_weekly_time_bad": "weekly_summary_time must be HH:MM, got: {value}",
         "chk_quiet_bad": "Invalid quiet_hours: {value}",
+        "chk_maintenance_bad": "Invalid maintenance_windows: {value}",
         "chk_channel": "Channel config: {detail}",
         "chk_qq_no_umo": "Platform channel is enabled but no session is bound: send /wd_bind qq_official in a QQ Official bot chat or set platform_umo",
         "chk_qq_umo_bad": "Invalid platform session UMO: {umo} (expected platform:message_type:session_id)",

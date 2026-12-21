@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import platform
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,8 @@ except Exception:  # noqa: BLE001 - 任何导入异常都视为不可用
 
 # 负载均值仅 Linux / macOS 提供（Windows 无 os.getloadavg）。
 _LOAD_AVG_PLATFORMS = ("Linux", "Darwin")
+# 看板趋势图保留的最近采样点数（按 30s 探活周期约 2 小时）。
+HISTORY_MAX_POINTS = 240
 
 
 def _round1(value: Any) -> float:
@@ -31,6 +34,11 @@ def _round1(value: Any) -> float:
         return round(float(value), 1)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    """把可能是 dict 的快照字段统一转成 dict。"""
+    return value if isinstance(value, dict) else {}
 
 
 def get_load_avg() -> list[float] | None:
@@ -55,6 +63,8 @@ class SystemSampler:
         # 上一次网络采样：(时间戳, 累计发送字节, 累计接收字节)。
         self._net_prev: tuple[float, int, int] | None = None
         self._primed = False
+        # 最近若干次采样点（内存环形缓冲，供看板趋势图使用）。
+        self._history: deque[dict[str, Any]] = deque(maxlen=HISTORY_MAX_POINTS)
         if psutil is not None:
             self.prime()
 
@@ -69,8 +79,11 @@ class SystemSampler:
         except Exception:  # noqa: BLE001 - 预热失败不致命，后续采样照常尝试
             self._primed = False
 
-    def collect(self) -> dict[str, Any]:
-        """采集一次全部指标；psutil 缺失或异常时返回 ``available=False``。"""
+    def collect(self, *, record: bool = False) -> dict[str, Any]:
+        """采集一次全部指标；psutil 缺失或异常时返回 ``available=False``。
+
+        record=True 时额外把精简采样点记入看板趋势历史（仅主监控循环使用）。
+        """
         if psutil is None:
             return {"available": False, "reason": "psutil 不可用"}
         if not self._primed:
@@ -85,7 +98,7 @@ class SystemSampler:
             net = self._net_section(now)
         except Exception as exc:  # noqa: BLE001 - 采集失败降级，不影响看板主功能
             return {"available": False, "reason": str(exc)}
-        return {
+        result: dict[str, Any] = {
             "available": True,
             "collected_at": now,
             "cpu": cpu,
@@ -99,6 +112,39 @@ class SystemSampler:
                 "data_bytes": self.data_usage_bytes(),
             },
         }
+        if record:
+            self._append_history(result)
+        return result
+
+    def _append_history(self, snapshot: dict[str, Any]) -> None:
+        """把一次成功采集压缩成趋势点写入环形缓冲。"""
+        if not snapshot.get("available"):
+            return
+        cpu = _as_dict(snapshot.get("cpu"))
+        memory = _as_dict(snapshot.get("memory"))
+        disk = _as_dict(snapshot.get("disk"))
+        process = _as_dict(snapshot.get("process"))
+        net = _as_dict(snapshot.get("net"))
+        self._history.append(
+            {
+                "ts": _round1(snapshot.get("collected_at") or time.time()),
+                "cpu": _round1(cpu.get("percent")),
+                "memory": _round1(memory.get("percent")),
+                "disk": _round1(disk.get("percent")),
+                "process_cpu": _round1(process.get("cpu_percent")),
+                "process_rss_bytes": int(process.get("rss_bytes") or 0),
+                "net_sent_rate_bps": net.get("sent_rate_bps"),
+                "net_recv_rate_bps": net.get("recv_rate_bps"),
+            }
+        )
+
+    def sample_history(self) -> dict[str, Any]:
+        """采集一次并记入趋势历史（返回本次快照，异常时降级）。"""
+        return self.collect(record=True)
+
+    def history(self) -> list[dict[str, Any]]:
+        """返回趋势历史副本（按时间升序）。"""
+        return [dict(point) for point in self._history]
 
     def data_usage_bytes(self) -> int:
         """插件数据目录占用字节数（递归求和；目录不存在或读取失败返回 0）。"""

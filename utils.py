@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import re
 from datetime import datetime
+from datetime import timedelta
 from typing import Any
 
 PLUGIN_NAME = "astrbot_plugin_qq_watchdog"
@@ -129,6 +130,100 @@ def _is_quiet_now(
     if days and now.weekday() not in days:
         return False
     return _in_quiet_hours(quiet_hours, now)
+
+
+_MAINT_WINDOW_RE = re.compile(
+    r"^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})\s*(?:-|~|—|至)\s*"
+    r"(?:(?:(\d{4})-)?(\d{1,2})-(\d{1,2})\s+)?(\d{1,2}):(\d{2})$"
+)
+
+
+def _local_naive(now: datetime | None = None) -> datetime:
+    """返回本地无时区 datetime，便于与解析出的维护窗口直接比较。"""
+    if now is None:
+        return datetime.now()
+    if now.tzinfo is not None:
+        return now.astimezone().replace(tzinfo=None)
+    return now
+
+
+def _parse_maintenance_windows(
+    raw: Any, now: datetime | None = None
+) -> tuple[list[tuple[datetime, datetime]], list[str]]:
+    """解析计划维护窗口配置，返回 (窗口列表, 非法片段列表)。
+
+    每行/逗号/分号分隔一条，支持：
+        * ``YYYY-MM-DD HH:MM-HH:MM``（同日，结束 <= 开始视为次日）
+        * ``MM-DD HH:MM-HH:MM``（年份取当前年，可跨午夜到次日）
+        * ``YYYY-MM-DD HH:MM - YYYY-MM-DD HH:MM``（显式起止日期时间）
+    非法条目跳过，不影响其他合法条目。
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return [], []
+    base_now = _local_naive(now)
+    windows: list[tuple[datetime, datetime]] = []
+    errors: list[str] = []
+    for part in re.split(r"[\n,，;；]+", text):
+        item = part.strip()
+        if not item:
+            continue
+        m = _MAINT_WINDOW_RE.match(item)
+        if not m:
+            errors.append(item)
+            continue
+        try:
+            start_year = int(m.group(1) or base_now.year)
+            start = datetime(
+                start_year,
+                int(m.group(2)),
+                int(m.group(3)),
+                int(m.group(4)),
+                int(m.group(5)),
+            )
+            if m.group(7) is not None:
+                end_year = int(m.group(6) or start.year)
+                end = datetime(
+                    end_year,
+                    int(m.group(7)),
+                    int(m.group(8)),
+                    int(m.group(9)),
+                    int(m.group(10)),
+                )
+                if end <= start and m.group(6) is None:
+                    # 省略结束年份且跨年：按次年处理。
+                    end = end.replace(year=end.year + 1)
+            else:
+                end = start.replace(hour=int(m.group(9)), minute=int(m.group(10)))
+                if end <= start:
+                    end += timedelta(days=1)
+            if end <= start:
+                errors.append(item)
+                continue
+            windows.append((start, end))
+        except ValueError:
+            errors.append(item)
+    return windows, errors
+
+
+def _maintenance_state(
+    raw: Any, now: datetime | None = None
+) -> tuple[bool, datetime | None]:
+    """当前是否处于某个计划维护窗口内；返回 (是否生效, 最近结束时间)。"""
+    base_now = _local_naive(now)
+    windows, _errors = _parse_maintenance_windows(raw, base_now)
+    active_until: datetime | None = None
+    for start, end in windows:
+        if start <= base_now < end:
+            if active_until is None or end > active_until:
+                active_until = end
+    return (active_until is not None), active_until
+
+
+def _maintenance_config_error(raw: Any, now: datetime | None = None) -> str:
+    """检查维护窗口配置格式，返回第一个非法片段（空串表示合法）。"""
+    _windows, errors = _parse_maintenance_windows(raw, now)
+    return errors[0] if errors else ""
 
 
 def _safe_int(value: Any, default: int) -> int:

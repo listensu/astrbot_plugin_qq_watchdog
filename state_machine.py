@@ -59,6 +59,9 @@ class StateSnapshot:
     flap_window_start: float = 0.0
     flapping: bool = False
     flap_recover_ts: float = 0.0
+    # 本次离线的原因判定：target_only（本机外网正常）/ host_network（本机断网）/ unknown
+    offline_cause: str = ""
+    offline_cause_ts: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -80,6 +83,8 @@ class StateSnapshot:
             "flap_window_start": self.flap_window_start,
             "flapping": self.flapping,
             "flap_recover_ts": self.flap_recover_ts,
+            "offline_cause": self.offline_cause,
+            "offline_cause_ts": self.offline_cause_ts,
         }
 
     @classmethod

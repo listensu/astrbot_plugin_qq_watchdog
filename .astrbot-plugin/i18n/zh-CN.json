@@ -67,6 +67,14 @@
         "ntfy"
       ]
     },
+    "webhook_template": {
+      "description": "　└ 自定义 JSON 模板（可留空）",
+      "hint": "留空使用上面的预设格式；填写后覆盖请求体。占位符写在 JSON 双引号内：$title / $text / $content / $timestamp；模板非法时自动回退预设。"
+    },
+    "webhook_sign_enable": {
+      "description": "　└ 自定义 JSON 请求附加 HMAC 签名",
+      "hint": "开启且签名密钥非空时，JSON 请求附加 X-Watchdog-Timestamp 与 X-Watchdog-Signature: sha256=<hex>，签名串为「时间戳.紧凑JSON正文」。"
+    },
     "platform_enable": {
       "description": "③ 平台会话渠道：启用开关",
       "hint": "推荐首选渠道：告警发到官方机器人会话，被监控端掉线后仍能送达。qq_official（官方 QQ 机器人）支持主动推送：私聊可直接发；群聊需机器人先在该群收到过消息，且受官方主动消息权限/配额限制。建议搭配邮件/Webhook 兜底并用 /wd_test platform 验证。"
@@ -141,6 +149,27 @@
       "description": "每日摘要发送时间（HH:MM）",
       "hint": "本地时间；当天到点后的首轮探活周期发送一次。"
     },
+    "weekly_summary_enable": {
+      "description": "每周定时周报推送",
+      "hint": "每周指定星期到点后，把每个目标近 7 天与近 30 天可用率、掉线次数、离线时长经现有渠道发一次。"
+    },
+    "weekly_summary_weekday": {
+      "description": "周报发送星期",
+      "labels": [
+        "周一",
+        "周二",
+        "周三",
+        "周四",
+        "周五",
+        "周六",
+        "周日"
+      ],
+      "hint": "本地时间；配合周报开关与发送时间。"
+    },
+    "weekly_summary_time": {
+      "description": "周报发送时间（HH:MM）",
+      "hint": "本地时间；当天到点后的首轮探活周期发送一次。"
+    },
     "watch_target": {
       "description": "被监控端（适配器类型或机器人实例 ID）",
       "hint": "默认 aiocqhttp(OneBot v11)。可填适配器类型名(自动选中该类型第一个机器人)，也可填 WebUI 机器人页里的实例 ID(如「绘梨衣」)；填错会导致误判下线，用 /wd_probe 可核对实际解析值。"
@@ -189,6 +218,18 @@
       "description": "单次探活网络超时（秒）",
       "hint": "单次网络请求的最长等待时间。"
     },
+    "connectivity_check_enable": {
+      "description": "掉线归因：探测本机外网连通性",
+      "hint": "检测到掉线时探测外网，区分「被监控端/适配器异常」与「本机断网」，写入告警「原因判定」与看板；每个离线周期只探测一次。"
+    },
+    "connectivity_check_urls": {
+      "description": "外网探测地址（逗号或换行分隔）",
+      "hint": "依次探测，任一地址返回 HTTP <500 即视为外网可达；建议使用轻量 204 接口。"
+    },
+    "connectivity_timeout": {
+      "description": "外网探测超时（秒）",
+      "hint": "单个探测地址的最长等待时间。"
+    },
     "http_status_url": {
       "description": "协议端 HTTP /get_status 地址",
       "hint": "可选。填写后多一种探活方式；留空则只用平台接口+心跳。"
@@ -234,25 +275,29 @@
       "description": "全天静默日期（节假日）",
       "hint": "这些日期全天静默，支持 MM-DD 或 YYYY-MM-DD（如 12-25、2027-01-01）；留空=不启用。"
     },
+    "maintenance_windows": {
+      "description": "计划维护窗口（定时静默）",
+      "hint": "每行或逗号分隔：YYYY-MM-DD HH:MM-HH:MM、MM-DD HH:MM-HH:MM 或 YYYY-MM-DD HH:MM - YYYY-MM-DD HH:MM；结束不晚于开始按次日处理。窗口内暂停所有告警（含紧急），仍正常探活与统计。"
+    },
     "alert_template": {
       "description": "掉线告警模板",
-      "hint": "可用占位符：{event} {target} {time} {reason} {failures} {action}"
+      "hint": "可用占位符：{event} {target} {time} {reason} {failures} {action} {cause}"
     },
     "recover_template": {
       "description": "恢复通知模板",
-      "hint": "占位符同上。"
+      "hint": "占位符同上，另支持 {cause}（恢复时为 —）。"
     },
     "repeat_template": {
       "description": "持续离线提醒模板（留空=内置）",
-      "hint": "可用占位符：{event} {target} {time} {duration} {reason} {failures} {action}"
+      "hint": "可用占位符：{event} {target} {time} {duration} {reason} {failures} {action} {cause}"
     },
     "escalate_template": {
       "description": "升级通知模板（留空=内置）",
-      "hint": "可用占位符：{event} {target} {time} {duration} {reason} {failures} {action} {level}"
+      "hint": "可用占位符：{event} {target} {time} {duration} {reason} {failures} {action} {level} {cause}"
     },
     "flap_template": {
       "description": "抖动告警模板（留空=内置）",
-      "hint": "可用占位符：{event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action}"
+      "hint": "可用占位符：{event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action} {cause}"
     },
     "aggregate_template": {
       "description": "多目标汇总模板（留空=内置）",

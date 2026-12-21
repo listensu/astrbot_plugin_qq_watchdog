@@ -92,6 +92,21 @@
     "hint": "generic=发送 title/text JSON 并可带 Bearer 头；wecom/dingtalk/feishu 按群机器人格式发送（填签名密钥自动加签）；bark/pushplus/serverchan 为个人推送预设；discord/slack 直接发 content/text；telegram 的 secret 填 chat_id（URL 为 bot<token>/sendMessage）；gotify 的 secret 作 X-Gotify-Key；ntfy 直接 POST 纯文本到 topic URL。",
     "condition": { "webhook_enable": true }
   },
+  "webhook_template": {
+    "description": "　└ 自定义 JSON 模板（可留空）",
+    "type": "text",
+    "default": "",
+    "placeholder": "{\"msgtype\":\"text\",\"text\":{\"content\":\"$content\"}}",
+    "hint": "留空使用上面的预设格式；填写后覆盖请求体。占位符写在 JSON 双引号内：$title / $text / $content / $timestamp，例如 {\"title\":\"$title\",\"body\":\"$text\",\"ts\":$timestamp}。模板非法时自动回退预设。",
+    "condition": { "webhook_enable": true }
+  },
+  "webhook_sign_enable": {
+    "description": "　└ 自定义 JSON 请求附加 HMAC 签名",
+    "type": "bool",
+    "default": false,
+    "hint": "开启且签名密钥非空时，JSON 请求额外带 X-Watchdog-Timestamp 与 X-Watchdog-Signature: sha256=<hex>；签名串为「时间戳.紧凑JSON正文」的 HMAC-SHA256，密钥为 webhook_secret。",
+    "condition": { "webhook_enable": true }
+  },
   "platform_enable": {
     "description": "③ 平台会话渠道：启用开关",
     "type": "bool",
@@ -214,6 +229,30 @@
     "hint": "本地时间；当天到点后的首轮探活周期发送一次。",
     "collapsed": true
   },
+  "weekly_summary_enable": {
+    "description": "每周定时周报推送",
+    "type": "bool",
+    "default": false,
+    "hint": "每周指定星期到点后，把每个目标近 7 天与近 30 天可用率、掉线次数、离线时长经现有渠道发一次。",
+    "collapsed": true
+  },
+  "weekly_summary_weekday": {
+    "description": "周报发送星期",
+    "type": "string",
+    "default": "mon",
+    "options": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    "labels": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    "hint": "本地时间；配合上面的周报开关与发送时间。",
+    "collapsed": true
+  },
+  "weekly_summary_time": {
+    "description": "周报发送时间（HH:MM）",
+    "type": "string",
+    "default": "09:00",
+    "placeholder": "09:00",
+    "hint": "本地时间；当天到点后的首轮探活周期发送一次。",
+    "collapsed": true
+  },
   "watch_target": {
     "description": "被监控端（适配器类型或机器人实例 ID）",
     "type": "string",
@@ -302,6 +341,28 @@
     "hint": "单次网络请求的最长等待时间。",
     "collapsed": true
   },
+  "connectivity_check_enable": {
+    "description": "掉线归因：探测本机外网连通性",
+    "type": "bool",
+    "default": true,
+    "hint": "检测到掉线时探测外网地址，区分「被监控端/适配器异常」与「本机断网」，结果写入告警正文的「原因判定」并显示在告警模板 {cause} 与看板中；每个离线周期只探测一次。",
+    "collapsed": true
+  },
+  "connectivity_check_urls": {
+    "description": "外网探测地址（逗号或换行分隔）",
+    "type": "text",
+    "default": "https://connect.rom.miui.com/generate_204, https://www.baidu.com",
+    "hint": "依次探测，任一地址返回 HTTP <500 即视为本机外网可达；建议使用轻量 204 接口。",
+    "collapsed": true
+  },
+  "connectivity_timeout": {
+    "description": "外网探测超时（秒）",
+    "type": "int",
+    "default": 3,
+    "min": 1,
+    "hint": "单个探测地址的最长等待时间。",
+    "collapsed": true
+  },
   "http_status_url": {
     "description": "协议端 HTTP /get_status 地址",
     "type": "string",
@@ -368,6 +429,14 @@
     "type": "list",
     "default": [],
     "hint": "这些日期全天静默，支持 MM-DD 或 YYYY-MM-DD（如 12-25、2027-01-01）；留空=不启用。",
+    "collapsed": true
+  },
+  "maintenance_windows": {
+    "description": "计划维护窗口（定时静默）",
+    "type": "text",
+    "default": "",
+    "placeholder": "2026-12-25 02:00-03:00",
+    "hint": "每行或逗号分隔一条：`YYYY-MM-DD HH:MM-HH:MM`、`MM-DD HH:MM-HH:MM` 或 `YYYY-MM-DD HH:MM - YYYY-MM-DD HH:MM`；结束时间不晚于开始时间按次日处理。窗口内暂停所有告警（含紧急掉线告警），但仍正常探活并记录状态/统计，适合计划重启与备份。",
     "collapsed": true
   },
   "alert_template": {

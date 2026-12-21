@@ -19,6 +19,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import json
 import time
 import urllib.parse
 from typing import Any
@@ -49,6 +50,45 @@ def _content(title: str, text: str) -> str:
     return f"{title}\n{text}" if title else text
 
 
+def _json_inner(value: str) -> str:
+    """把字符串转成可直接放进 JSON 双引号内的转义内容。"""
+    return json.dumps(value, ensure_ascii=False)[1:-1]
+
+
+def render_custom_template(
+    template: str,
+    title: str,
+    text: str,
+    *,
+    ts: int,
+) -> Any | None:
+    """渲染自定义 Webhook JSON 模板；空模板或非法 JSON 返回 None。
+
+    占位符：``$title`` / ``$text`` / ``$content`` / ``$timestamp``，写在 JSON
+    双引号内时会被安全转义（如 ``{"content":"$content"}``）；时间戳可直接写数字。
+    """
+    tpl = str(template or "").strip()
+    if not tpl:
+        return None
+    content = _content(title, text)
+    rendered = (
+        tpl.replace("$title", _json_inner(title))
+        .replace("$text", _json_inner(text))
+        .replace("$content", _json_inner(content))
+        .replace("$timestamp", str(int(ts)))
+    )
+    try:
+        return json.loads(rendered)
+    except ValueError as exc:
+        logger.warning("[webhook] 自定义 JSON 模板无效（%s），回退内置预设", exc)
+        return None
+
+
+def _canonical_json(value: Any) -> bytes:
+    """与签名/发送一致的紧凑 JSON 字节串（确保接收端可复算 HMAC）。"""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 class WebhookNotifier(BaseNotifier):
     """按渠道类型向 Webhook URL POST 告警。"""
 
@@ -58,6 +98,8 @@ class WebhookNotifier(BaseNotifier):
         secret: str = "",
         timeout: float = 10.0,
         webhook_type: str = "generic",
+        template: str = "",
+        sign: bool = False,
     ) -> None:
         super().__init__(name="webhook")
         self.url = (url or "").strip()
@@ -65,6 +107,9 @@ class WebhookNotifier(BaseNotifier):
         self.timeout = max(0.1, float(timeout))
         kind = str(webhook_type or "generic").strip().lower()
         self.webhook_type = kind if kind in WEBHOOK_TYPES else "generic"
+        # 自定义 JSON 模板（留空用对应预设）；sign=True 时对 JSON 正文附加 HMAC 签名头。
+        self.template = str(template or "").strip()
+        self.sign = bool(sign)
 
     def build_request(
         self,
@@ -72,7 +117,39 @@ class WebhookNotifier(BaseNotifier):
         text: str,
         *,
         now: float | None = None,
-    ) -> tuple[str, dict[str, Any], dict[str, str]]:
+    ) -> tuple[str, Any, dict[str, str]]:
+        """构造 (url, json_body, headers)。
+
+        webhook_template 非空且为合法 JSON 时覆盖内置预设正文；
+        webhook_sign_enable 且 secret 非空时追加 X-Watchdog-Timestamp /
+        X-Watchdog-Signature（sha256=HMAC-SHA256(secret, "<ts>.<紧凑JSON>")）。
+        """
+        ts = int(time.time() if now is None else now)
+        custom = render_custom_template(self.template, title, text, ts=ts)
+        if custom is not None:
+            url, payload = self.url, custom
+            headers: dict[str, str] = {"Content-Type": "application/json"}
+        else:
+            url, payload, headers = self._build_preset_request(title, text, now=now)
+        if self.sign and self.secret and "json" in headers.get("Content-Type", ""):
+            canonical = _canonical_json(payload)
+            digest = hmac.new(
+                self.secret.encode("utf-8"),
+                str(ts).encode("utf-8") + b"." + canonical,
+                hashlib.sha256,
+            ).hexdigest()
+            headers = dict(headers)
+            headers["X-Watchdog-Timestamp"] = str(ts)
+            headers["X-Watchdog-Signature"] = "sha256=" + digest
+        return url, payload, headers
+
+    def _build_preset_request(
+        self,
+        title: str,
+        text: str,
+        *,
+        now: float | None = None,
+    ) -> tuple[str, Any, dict[str, str]]:
         """按渠道类型构造 (url, json_body, headers)；签名参数已并入 URL 或 body。"""
         headers: dict[str, str] = {"Content-Type": "application/json"}
         ts = int(time.time() if now is None else now)
@@ -192,6 +269,16 @@ class WebhookNotifier(BaseNotifier):
                 elif is_text:
                     resp = await asyncio.wait_for(
                         client.post(url, content=str(payload), headers=headers),
+                        timeout=self.timeout,
+                    )
+                elif "X-Watchdog-Signature" in headers:
+                    # 签名按「时间戳.紧凑JSON」计算，发送字节必须与签名时完全一致。
+                    resp = await asyncio.wait_for(
+                        client.post(
+                            url,
+                            content=_canonical_json(payload),
+                            headers=headers,
+                        ),
                         timeout=self.timeout,
                     )
                 else:
