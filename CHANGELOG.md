@@ -1,23 +1,69 @@
 # 更新日志
 
-本文件记录「QQ 看门狗」插件的主要版本更新，最新版本排在最前。
+本文件记录「看门狗」插件的主要版本更新，最新版本排在最前。
 完整变更与安装包校验见 [GitHub Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases)。
 
 版本号规则：大更新升 MAJOR，新功能/小更新升 MINOR，修复/文档/打包升 PATCH。
 
 ## v1.4.0 — 2026-12-21
 
-- **显示名精简**：`display_name` 由「QQ 看门狗」改为「看门狗监控」。
-- **仓库改名**：GitHub 仓库由 `listensu/astrbot_plugin_qq_watchdog` 改名为 `listensu/astrbot_plugin_watchdog`（旧地址自动跳转）；`metadata.yaml` 的 `repo` 与 README/文档链接已同步。
-- **服务器状态**：状态看板顶部新增「服务器状态」面板——主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络收发速率与累计流量、主机运行时长；仅 Linux / macOS 显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 新增 `astrbot_watchdog_system_*` / `astrbot_watchdog_process_*` / `astrbot_watchdog_net_*` 指标；环境缺少 psutil 时自动降级，不影响看板其他功能。
-- **帮助排版**：`/wd_help` 改为分组分行显示（查看 / 操作 / 中文别名），每条命令附简短说明，并按会话语言自动切换中英文。
-- **服务器状态命令**：新增 `/wd_sys`（中文别名 `/看门狗系统`）——聊天中查看服务器 CPU / 内存 / 磁盘、AstrBot 进程 CPU / 内存 / 线程 / 运行时长、网络速率与累计流量、插件数据目录大小。
-- **计划维护窗口**：新增 `maintenance_windows`（定时静默），支持 `YYYY-MM-DD HH:MM-HH:MM`、`MM-DD HH:MM-HH:MM` 与显式起止区间；窗口内暂停所有告警（含紧急），仍正常探活并记录状态/统计；看板显示维护静默状态。
-- **Webhook 自定义模板与签名**：新增 `webhook_template`（`$title` `$text` `$content` `$timestamp`，非法模板自动回退预设）与 `webhook_sign_enable`（`X-Watchdog-Timestamp` + `X-Watchdog-Signature: sha256=HMAC(secret, 时间戳.紧凑JSON正文)`）。
-- **每周周报**：新增 `weekly_summary_enable` / `weekly_summary_weekday` / `weekly_summary_time`，每周指定星期推送近 7 天与近 30 天可用率、掉线次数与离线时长。
-- **断网归因**：新增 `connectivity_check_enable` / `connectivity_check_urls` / `connectivity_timeout`；掉线时探测本机外网，区分「被监控端/适配器异常」与「本机断网」，写入告警「原因判定」、模板 `{cause}`、聚合告警与看板目标标签；每个离线周期只探测一次。
-- **看板趋势图**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一次，保留最近 240 点）与近 7 天可用率柱状图。
-- **默认探活更灵敏**：`probe_interval` 默认 30 → 10 秒、`probe_timeout` 默认 5 → 3 秒，掉线判定由约 90 秒缩短到约 30 秒（`offline_threshold=3` 时），恢复判定约 20 秒；既有配置中已显式保存的值不受影响。
+**看门狗重大更新，看门狗一定得要可以看门。**
+
+> 一只合格的看门狗不能只会叫，更要真的能「看门」：**看得见**——看板新增服务器状态面板与运行趋势图，聊天里 `/wd_sys` 随时查，设置页还能一键自动检测 OneBot HTTP 地址；**守得住**——默认探活提速到 10 秒、维护窗口定时静默、每周周报定时汇报；**叫得准**——断网归因区分「适配器异常」与「本机断网」，Webhook 支持自定义模板与 HMAC 签名。
+
+### 新增
+
+- **服务器状态面板**：状态看板顶部新增「服务器状态」——主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；仅 Linux / macOS 显示 1 / 5 / 15 分钟负载均值（Windows 不显示）；`/metrics` 新增 `astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*` 指标；环境缺少 `psutil` 时自动降级，不影响监控与告警。
+- **服务器状态命令 `/wd_sys`**：中文别名 `/看门狗系统`，在聊天里直接查看主机 CPU / 内存 / 磁盘、AstrBot 进程 CPU / 内存 / 线程 / 运行时长、网络速率与累计流量、插件数据目录大小。
+- **看板「运行趋势」面板**：CPU / 内存使用率历史折线（每轮探活采样一点，内存环形缓冲保留最近 240 点）与近 7 天每日可用率柱状图；看板顶部同时显示「维护静默至 …」提示。
+- **OneBot HTTP 地址一键自动检测**：看板「设置 → 监控与探活」的 `http_status_url` 旁新增「自动检测」按钮——并发扫描本机 `3000 / 3001 / 5700 / 6700` 端口的 `/get_status`，识别 OneBot 风格 JSON 后自动填入首个可用地址，并列出全部候选（在线 / 离线、延迟，点击可切换）。
+- **断网归因**：检测到掉线时探测本机外网连通性，自动区分「适配器异常（`target_only`）」「本机断网（`host_network`）」「原因未判定（`unknown`）」，写入告警正文「原因判定」、自定义模板 `{cause}`、聚合告警逐行原因与看板目标标签；每个离线周期只探测一次，恢复后自动清空。
+- **计划维护窗口**：新增 `maintenance_windows`（定时静默），支持 `YYYY-MM-DD HH:MM-HH:MM`、`MM-DD HH:MM-HH:MM` 与显式跨日起止，结束不晚于开始时自动顺延到次日；窗口内暂停**全部**告警（含紧急升级与持续提醒），但仍照常探活、记录状态与统计；`/wd_check` 同步校验格式。
+- **每周周报**：新增 `weekly_summary_enable` / `weekly_summary_weekday` / `weekly_summary_time`（默认周一 09:00），到点推送各目标近 7 天与近 30 天可用率、掉线次数与离线时长；按日去重，与每日摘要统一调度、互不影响。
+- **Webhook 自定义模板与 HMAC 签名**：新增 `webhook_template`——支持 `$title` `$text` `$content` `$timestamp` 占位符，按 JSON 字符串安全转义，模板非法时自动回退预设类型；新增 `webhook_sign_enable`——开启后带 `X-Watchdog-Timestamp` 与 `X-Watchdog-Signature: sha256=HMAC-SHA256(secret, "<ts>.<紧凑JSON正文>")`，发送字节与签名内容一致，接收端可直接复算校验。
+- **`/wd_help` 分组排版**：帮助信息改为分组分行（查看 / 操作 / 中文别名），每条命令附简短说明，按会话语言自动切换中英文。
+
+### 改进
+
+- **显示名、品牌文案与仓库统一**：插件显示名由「QQ 看门狗」改为「看门狗监控」，看板标题、告警/命令文案与 Webhook 默认标题统一为「看门狗 / Watchdog」；GitHub 仓库改名为 `listensu/astrbot_plugin_watchdog`（旧地址自动跳转），`metadata.yaml` 的 `repo` 与文档链接同步。
+- **默认探活更灵敏**：`probe_interval` 默认 30 → 10 秒、`probe_timeout` 默认 5 → 3 秒；`offline_threshold=3` 时掉线判定由约 90 秒缩短到约 30 秒、恢复判定约 20 秒。已显式保存的旧配置值不受影响。
+- **看板与设置页**：设置页分组纳入断网归因、Webhook 模板/签名、维护窗口与周报配置，保存即生效；目标卡片显示断网原因标签。
+- **配置自检 `/wd_check`**：补充 `weekly_summary_time` 时间格式与 `maintenance_windows` 窗口格式校验。
+- **`/wd_sys` 输出精简**：进程行去掉「（含本插件）」，并移除末尾「说明：…」整行。
+
+### 修复
+
+- 本版无独立缺陷修复条目（改动集中在新增功能与体验改进）。
+
+### 升级说明
+
+- 从 1.3.x 直接覆盖安装即可，无需迁移数据与配置；新增 9 个配置项均有默认值（断网归因默认开启）。
+- 仓库名由 `astrbot_plugin_qq_watchdog` 改为 `astrbot_plugin_watchdog`（旧地址自动跳转）；插件 `name` 与安装目录名保持 `astrbot_plugin_qq_watchdog` 不变。
+
+### 下载与安装
+
+- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，28 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
+- **依赖**：`httpx`、`aiosmtplib`（启用邮件渠道需安装 `aiosmtplib`）。
+- 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
+
+### 校验和
+
+```powershell
+Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
+```
+
+SHA-256：`b08f2398eead08b78983270b3cfc26177bce22593d58a774ee81e7285870f68a`（157480 字节 / 28 文件）
+
+### 已知问题
+
+- 自动检测只扫描本机 `3000 / 3001 / 5700 / 6700` 端口且要求返回 OneBot 风格 JSON；协议端 HTTP 服务未开启或使用其他端口时需手动填写。
+- 运行趋势历史保存在内存环形缓冲（240 点），重启 AstrBot 后清空；10 秒周期约覆盖 40 分钟（30 秒周期约 2 小时）。
+- 断网归因默认探测 `https://connect.rom.miui.com/generate_204` 与 `https://www.baidu.com`，网络环境无法访问时可能显示「原因未判定」，可自定义 `connectivity_check_urls` / `connectivity_timeout`。
+- 1 / 5 / 15 分钟负载均值仅 Linux / macOS 显示；缺少 `psutil` 时服务器状态降级为「暂不可用」，不影响监控与告警。
+- 维护窗口期间所有告警（含紧急升级与持续提醒）都会被抑制，请确认窗口时间覆盖准确。
+- `qq_official` 主动推送受官方权限 / 配额限制：私聊可直推，群聊需机器人先在该群收到过消息；请用 `/wd_test platform` 实测并搭配邮件或 Webhook 兜底。
+- 插件运行在 AstrBot 进程内，`/wd_sys` 中进程 CPU / 内存为 AstrBot 整体占用，无法单独隔离到插件；数据目录大小为插件独占。
+- 看板 / 设置页依赖 AstrBot 插件视图桥接脚本；若页面不刷新数据或按钮无响应，请强制刷新（Ctrl+F5）并从 WebUI 插件页打开。
 
 ## v1.3.1 — 2026-12-19
 
