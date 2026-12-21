@@ -16,8 +16,8 @@
 - **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签。
 - **告警体验**：冷却与静默时段、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
-- **运维工具**：`/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
-- **服务器状态**：状态看板顶部展示主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；Linux/macOS 额外显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。
+- **运维工具**：`/wd_sys` `/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
+- **服务器状态**：状态看板顶部展示主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；Linux/macOS 额外显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。聊天里可发 `/wd_sys`（`/看门狗系统`）随时查看主机 CPU / 内存 / 磁盘、AstrBot 进程占用、网络速率与插件数据目录大小。
 - **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效。
 
 > 第一次用：装好后确认 `watch_target`（默认 `aiocqhttp` 即可，多实例建议用 `/wd_probe` 核对实例 ID），在 WebUI 打开一个告警渠道填好参数，用 `/wd_test email` 等验证送达，再 `/wd_status` 看状态即可。其余阈值都有默认值。
@@ -81,6 +81,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 | 指令 | 说明 |
 | --- | --- |
 | `/wd_status` · `/看门狗状态` | 查看目标状态、连续失败/成功、最近探活、今日掉线与未送达、渠道健康 |
+| `/wd_sys` · `/看门狗系统` | 查看服务器状态：主机 CPU / 内存 / 磁盘、AstrBot 进程（含插件）CPU / 内存 / 线程、网络速率、插件数据目录占用 |
 | `/wd_probe [目标]` · `/看门狗探测` | 对目标跑一次真实探活并输出结果（纯诊断，不改状态不告警） |
 | `/wd_list` · `/看门狗列表` | 列出已加载的平台实例并标出当前监控项 |
 | `/wd_bind <渠道>` · `/看门狗绑定` | 绑定当前会话为平台渠道目标（`qq_official` / `webchat`） |
@@ -140,6 +141,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 - **仓库改名**：GitHub 仓库由 `astrbot_plugin_qq_watchdog` 改名为 `astrbot_plugin_watchdog`（旧地址自动跳转），`repo` 字段与文档链接已同步。
 - **服务器状态**：状态看板顶部新增「服务器状态」面板——主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络收发速率与累计流量、主机运行时长；仅 Linux / macOS 显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 新增对应系统、进程与网络指标；环境缺少 psutil 时自动降级，不影响监控与告警。
 - **帮助排版**：`/wd_help` 改为分组分行显示（查看 / 操作 / 中文别名），每条命令附简短说明，并按会话语言自动切换中英文。
+- **服务器状态命令**：新增 `/wd_sys`（中文别名 `/看门狗系统`）——在聊天中查看服务器 CPU / 内存 / 磁盘、AstrBot 进程（含插件）CPU / 内存 / 线程 / 运行时长、网络速率与累计流量、插件数据目录大小；插件运行在 AstrBot 进程内不单独占进程，输出中会注明无法隔离到单个插件。
 
 ## 📮 问题反馈
 

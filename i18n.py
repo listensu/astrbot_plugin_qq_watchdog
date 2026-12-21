@@ -137,11 +137,33 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_on_ok": "监控已启用。",
         "cmd_off_ok": "监控已停用。",
         "cmd_admin_only": "该命令仅管理员可用。",
+        "cmd_sys_unavailable": "服务器状态暂不可用：{reason}",
+        "cmd_sys_header": "🐕 看门狗监控 · 服务器状态\n",
+        "cmd_sys_host": "主机：{hostname}（{platform}）· 已运行 {uptime}\n",
+        "cmd_sys_cpu": "CPU：{percent}%（{count} 核）{load}\n",
+        "cmd_sys_load": " · 负载 {l1} / {l5} / {l15}",
+        "cmd_sys_mem": "内存：{used} / {total}（{percent}%）\n",
+        "cmd_sys_disk": "磁盘（数据分区）：{used} / {total}（{percent}%）\n",
+        "cmd_sys_disk_na": "磁盘：不可用\n",
+        "cmd_sys_net": (
+            "网络：↑ {sent_rate} / ↓ {recv_rate}"
+            "（累计 ↑ {sent_total} / ↓ {recv_total}）\n"
+        ),
+        "cmd_sys_proc": (
+            "AstrBot 进程（含本插件）：PID {pid} · CPU {cpu}%（占整机）"
+            "· 内存 {rss}（{mem_percent}%）· 线程 {threads} · 运行 {uptime}\n"
+        ),
+        "cmd_sys_data": "插件数据目录：{size}\n",
+        "cmd_sys_note": (
+            "说明：插件运行在 AstrBot 进程内，不单独占进程，"
+            "CPU/内存为进程整体占用，无法隔离到单个插件。"
+        ),
         "cmd_help": (
             "🐕 看门狗监控 · 命令帮助\n"
             "\n"
             "【查看】\n"
             "/wd_status · 运行状态\n"
+            "/wd_sys · 服务器状态\n"
             "/wd_probe [目标] · 立即探活\n"
             "/wd_list · 平台实例\n"
             "/wd_stats · 掉线统计\n"
@@ -162,12 +184,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_help · 本帮助\n"
             "\n"
             "【中文别名】把 /wd_ 换成 /看门狗：\n"
-            "/看门狗状态 /看门狗探测 /看门狗列表\n"
-            "/看门狗统计 /看门狗报告 /看门狗历史\n"
-            "/看门狗测试 /看门狗绑定 /看门狗静默\n"
-            "/看门狗确认 /看门狗补发 /看门狗指纹\n"
-            "/看门狗诊断 /看门狗检查 /看门狗导出\n"
-            "/看门狗开启 /看门狗关闭 /看门狗帮助"
+            "/看门狗状态 /看门狗系统 /看门狗探测\n"
+            "/看门狗列表 /看门狗统计 /看门狗报告\n"
+            "/看门狗历史 /看门狗诊断 /看门狗检查\n"
+            "/看门狗导出 /看门狗测试 /看门狗绑定\n"
+            "/看门狗静默 /看门狗确认 /看门狗补发\n"
+            "/看门狗指纹 /看门狗开启 /看门狗关闭\n"
+            "/看门狗帮助"
         ),
         "cmd_usage_bind": "用法：/wd_bind <channel>",
         "cmd_code_usage": "用法：/wd_code <值>（按 MD5 比对，不回显原值）",
@@ -391,11 +414,33 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_on_ok": "Monitoring enabled.",
         "cmd_off_ok": "Monitoring disabled.",
         "cmd_admin_only": "Admin only.",
+        "cmd_sys_unavailable": "Server status unavailable: {reason}",
+        "cmd_sys_header": "🐕 Watchdog · Server status\n",
+        "cmd_sys_host": "Host: {hostname} ({platform}) · uptime {uptime}\n",
+        "cmd_sys_cpu": "CPU: {percent}% ({count} cores){load}\n",
+        "cmd_sys_load": " · load {l1} / {l5} / {l15}",
+        "cmd_sys_mem": "Memory: {used} / {total} ({percent}%)\n",
+        "cmd_sys_disk": "Disk (data partition): {used} / {total} ({percent}%)\n",
+        "cmd_sys_disk_na": "Disk: unavailable\n",
+        "cmd_sys_net": (
+            "Network: ↑ {sent_rate} / ↓ {recv_rate}"
+            " (total ↑ {sent_total} / ↓ {recv_total})\n"
+        ),
+        "cmd_sys_proc": (
+            "AstrBot process (incl. plugin): PID {pid} · CPU {cpu}% (of host)"
+            " · mem {rss} ({mem_percent}%) · threads {threads} · uptime {uptime}\n"
+        ),
+        "cmd_sys_data": "Plugin data dir: {size}\n",
+        "cmd_sys_note": (
+            "Note: the plugin runs inside the AstrBot process and does not spawn "
+            "its own process; CPU/memory above are process-wide, not per-plugin."
+        ),
         "cmd_help": (
             "🐕 Watchdog · Command help\n"
             "\n"
             "[View]\n"
             "/wd_status · Runtime status\n"
+            "/wd_sys · Server status\n"
             "/wd_probe [target] · Probe now\n"
             "/wd_list · Platform instances\n"
             "/wd_stats · Outage stats\n"
@@ -416,12 +461,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_help · This help\n"
             "\n"
             "[Chinese aliases] replace /wd_ with /看门狗:\n"
-            "/看门狗状态 /看门狗探测 /看门狗列表\n"
-            "/看门狗统计 /看门狗报告 /看门狗历史\n"
-            "/看门狗测试 /看门狗绑定 /看门狗静默\n"
-            "/看门狗确认 /看门狗补发 /看门狗指纹\n"
-            "/看门狗诊断 /看门狗检查 /看门狗导出\n"
-            "/看门狗开启 /看门狗关闭 /看门狗帮助"
+            "/看门狗状态 /看门狗系统 /看门狗探测\n"
+            "/看门狗列表 /看门狗统计 /看门狗报告\n"
+            "/看门狗历史 /看门狗诊断 /看门狗检查\n"
+            "/看门狗导出 /看门狗测试 /看门狗绑定\n"
+            "/看门狗静默 /看门狗确认 /看门狗补发\n"
+            "/看门狗指纹 /看门狗开启 /看门狗关闭\n"
+            "/看门狗帮助"
         ),
         "cmd_usage_bind": "Usage: /wd_bind <channel>",
         "cmd_code_usage": "Usage: /wd_code <value> (compared by MD5; input is never echoed)",

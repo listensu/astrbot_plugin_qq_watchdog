@@ -94,7 +94,28 @@ class SystemSampler:
             "process": process,
             "system": system,
             "net": net,
+            "plugin": {
+                "data_path": self._data_path,
+                "data_bytes": self.data_usage_bytes(),
+            },
         }
+
+    def data_usage_bytes(self) -> int:
+        """插件数据目录占用字节数（递归求和；目录不存在或读取失败返回 0）。"""
+        root = Path(self._data_path)
+        total = 0
+        try:
+            if not root.is_dir():
+                return 0
+            for path in root.rglob("*"):
+                try:
+                    if path.is_file():
+                        total += path.stat().st_size
+                except OSError:
+                    continue
+        except OSError:
+            return 0
+        return total
 
     def _cpu_section(self) -> dict[str, Any]:
         return {

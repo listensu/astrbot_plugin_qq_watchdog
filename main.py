@@ -47,6 +47,7 @@ from .utils import _parse_weekdays  # noqa: F401
 from .utils import _quiet_config_error
 from .utils import _safe_int
 from .utils import _sum_days
+from .utils import format_bytes
 from .utils import md5_fingerprint
 from astrbot.api import AstrBotConfig
 from astrbot.api.event import AstrMessageEvent
@@ -65,6 +66,7 @@ from .web_mixin import WebMixin
 # 统一用 /看门狗 前缀，避免 /状态、/统计 等裸短名与其他插件冲突。
 COMMAND_ALIASES: dict[str, set[str]] = {
     "wd_status": {"看门狗状态"},
+    "wd_sys": {"看门狗系统"},
     "wd_probe": {"看门狗探测"},
     "wd_list": {"看门狗列表"},
     "wd_bind": {"看门狗绑定"},
@@ -1187,6 +1189,115 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
     async def cmd_help(self, event: AstrMessageEvent) -> None:
         """列出命令。"""
         yield event.plain_result(t("cmd_help", await self._locale(event)))
+
+    @filter.command("wd_sys", alias=COMMAND_ALIASES["wd_sys"])
+    async def cmd_sys(self, event: AstrMessageEvent) -> None:
+        """查看服务器与插件进程资源占用（CPU/内存/磁盘/进程/网络）。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
+            return
+        locale = await self._locale(event)
+        snap = self._system_snapshot()
+        if not snap.get("available"):
+            yield event.plain_result(
+                t(
+                    "cmd_sys_unavailable",
+                    locale,
+                    reason=str(snap.get("reason") or "—"),
+                )
+            )
+            return
+        cpu = snap.get("cpu") or {}
+        mem = snap.get("memory") or {}
+        disk = snap.get("disk")
+        proc = snap.get("process") or {}
+        system = snap.get("system") or {}
+        net = snap.get("net") or {}
+        plugin = snap.get("plugin") or {}
+        load = cpu.get("load_avg")
+        load_text = (
+            t("cmd_sys_load", locale, l1=load[0], l5=load[1], l15=load[2])
+            if isinstance(load, (list, tuple)) and len(load) == 3
+            else ""
+        )
+        rss = proc.get("rss_bytes") or 0
+        total_mem = mem.get("total_bytes") or 0
+        mem_percent = round(rss / total_mem * 100, 1) if rss and total_mem else 0.0
+        sent_rate = net.get("sent_rate_bps")
+        recv_rate = net.get("recv_rate_bps")
+        parts = [
+            t("cmd_sys_header", locale),
+            t(
+                "cmd_sys_host",
+                locale,
+                hostname=system.get("hostname") or "—",
+                platform=system.get("platform") or "—",
+                uptime=format_duration(system.get("uptime_seconds") or 0, locale),
+            ),
+            t(
+                "cmd_sys_cpu",
+                locale,
+                percent=cpu.get("percent") or 0.0,
+                count=int(cpu.get("count") or 0),
+                load=load_text,
+            ),
+            t(
+                "cmd_sys_mem",
+                locale,
+                used=format_bytes(mem.get("used_bytes")),
+                total=format_bytes(total_mem),
+                percent=mem.get("percent") or 0.0,
+            ),
+        ]
+        if isinstance(disk, dict):
+            parts.append(
+                t(
+                    "cmd_sys_disk",
+                    locale,
+                    used=format_bytes(disk.get("used_bytes")),
+                    total=format_bytes(disk.get("total_bytes")),
+                    percent=disk.get("percent") or 0.0,
+                )
+            )
+        else:
+            parts.append(t("cmd_sys_disk_na", locale))
+        parts.extend(
+            [
+                t(
+                    "cmd_sys_net",
+                    locale,
+                    sent_rate=(
+                        format_bytes(sent_rate, per_second=True)
+                        if sent_rate is not None
+                        else "—"
+                    ),
+                    recv_rate=(
+                        format_bytes(recv_rate, per_second=True)
+                        if recv_rate is not None
+                        else "—"
+                    ),
+                    sent_total=format_bytes(net.get("sent_bytes")),
+                    recv_total=format_bytes(net.get("recv_bytes")),
+                ),
+                t(
+                    "cmd_sys_proc",
+                    locale,
+                    pid=int(proc.get("pid") or 0),
+                    cpu=proc.get("cpu_percent") or 0.0,
+                    rss=format_bytes(rss),
+                    mem_percent=mem_percent,
+                    threads=int(proc.get("threads") or 0),
+                    uptime=format_duration(proc.get("uptime_seconds") or 0, locale),
+                ),
+                t(
+                    "cmd_sys_data",
+                    locale,
+                    size=format_bytes(plugin.get("data_bytes")),
+                ),
+                t("cmd_sys_note", locale),
+            ]
+        )
+        yield event.plain_result("".join(parts))
 
     # ------------------------------------------------------------------
     async def _locale(self, event: AstrMessageEvent) -> str:

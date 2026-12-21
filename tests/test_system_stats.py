@@ -297,3 +297,107 @@ def test_system_snapshot_without_sampler() -> None:
 
     res = WebMixin._system_snapshot(Bare())  # type: ignore[arg-type]
     assert res == {"available": False, "reason": "未初始化"}
+
+
+# ----------------------------------------------------------------------
+# /wd_sys 服务器状态命令与插件数据目录占用
+# ----------------------------------------------------------------------
+
+
+class _CmdEvent:
+    unified_msg_origin = "webchat:FriendMessage:tester"
+
+    def __init__(self, admin: bool = True) -> None:
+        self._admin = admin
+
+    def is_admin(self) -> bool:
+        return self._admin
+
+    def plain_result(self, text: str) -> str:
+        return text
+
+
+def _run_sys_cmd(plugin: QQWatchdogPlugin, admin: bool = True) -> str:
+    import asyncio
+
+    async def collect() -> list[str]:
+        return [msg async for msg in plugin.cmd_sys(_CmdEvent(admin))]
+
+    return "\n".join(asyncio.run(collect()))
+
+
+def test_format_bytes_units() -> None:
+    from astrbot_plugin_qq_watchdog.utils import format_bytes
+
+    assert format_bytes(0) == "0 B"
+    assert format_bytes(512) == "512 B"
+    assert format_bytes(1024) == "1.0 KB"
+    assert format_bytes(1536) == "1.5 KB"
+    assert format_bytes(int(2.5 * _GB)) == "2.5 GB"
+    assert format_bytes(200, per_second=True) == "200 B/s"
+    assert format_bytes(None) == "0 B"
+    assert format_bytes("bad") == "0 B"
+
+
+def test_sampler_reports_plugin_data_dir_bytes(tmp_path, monkeypatch) -> None:
+    fake = FakePsutil()
+    monkeypatch.setattr(sysinfo_mod, "psutil", fake)
+    (tmp_path / "exports").mkdir()
+    (tmp_path / "state.json").write_bytes(b"x" * 100)
+    (tmp_path / "exports" / "backup.json").write_bytes(b"y" * 300)
+
+    sampler = SystemSampler(tmp_path)
+    res = sampler.collect()
+    assert res["plugin"]["data_path"] == str(tmp_path)
+    assert res["plugin"]["data_bytes"] == 400
+    assert sampler.data_usage_bytes() == 400
+
+    missing = SystemSampler(tmp_path / "not-exists")
+    assert missing.data_usage_bytes() == 0
+
+
+def test_cmd_sys_outputs_server_and_process_usage(tmp_path, monkeypatch) -> None:
+    fake = FakePsutil()
+    monkeypatch.setattr(sysinfo_mod, "psutil", fake)
+    clock = {"now": 2000.0}
+    monkeypatch.setattr(sysinfo_mod.time, "time", lambda: clock["now"])
+    monkeypatch.setattr(sysinfo_mod.platform, "system", lambda: "Windows")
+    (tmp_path / "state.json").write_bytes(b"x" * 2048)
+    p = _make_plugin(tmp_path, monkeypatch)
+
+    text = _run_sys_cmd(p)
+    assert "看门狗监控 · 服务器状态" in text
+    assert "主机：" in text and "已运行" in text
+    assert "CPU：12.5%（4 核）" in text
+    assert "内存：8.0 GB / 16.0 GB（50.0%）" in text
+    assert "磁盘（数据分区）：100.0 GB / 200.0 GB（50.0%）" in text
+    assert "网络：" in text and "累计" in text
+    # 进程 CPU 已折算为整机占比（25% / 4 核 = 6.2%），内存占比 256MB / 16GB = 1.6%
+    assert (
+        "AstrBot 进程（含本插件）：PID 4321 · CPU 6.2%（占整机）"
+        "· 内存 256.0 MB（1.6%）· 线程 12" in text
+    )
+    assert "插件数据目录：2.0 KB" in text
+    assert "插件运行在 AstrBot 进程内" in text
+    # Windows 上不出现负载均值
+    assert "负载" not in text
+
+    # 第二次查看：过了 10 秒、累计流量增长 → 网络速率可计算（200 B/s、1000 B/s）
+    clock["now"] = 2010.0
+    fake.net_sent = 3000
+    fake.net_recv = 12000
+    text2 = _run_sys_cmd(p)
+    assert "↑ 200 B/s / ↓ 1000 B/s" in text2
+
+
+def test_cmd_sys_requires_admin(tmp_path, monkeypatch) -> None:
+    fake = FakePsutil()
+    monkeypatch.setattr(sysinfo_mod, "psutil", fake)
+    p = _make_plugin(tmp_path, monkeypatch)
+    assert _run_sys_cmd(p, admin=False) == "该命令仅管理员可用。"
+
+
+def test_cmd_sys_unavailable_when_psutil_missing(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sysinfo_mod, "psutil", None)
+    p = _make_plugin(tmp_path, monkeypatch)
+    assert _run_sys_cmd(p) == "服务器状态暂不可用：psutil 不可用"

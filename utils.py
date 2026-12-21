@@ -221,3 +221,18 @@ def _quiet_config_error(quiet: Any) -> str:
 def _metrics_label(value: Any) -> str:
     """转义 Prometheus 标签值。"""
     return str(value).replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
+
+
+def format_bytes(value: Any, *, per_second: bool = False) -> str:
+    """把字节数格式化为可读大小（1024 进制，保留 1 位小数；非法值按 0 处理）。"""
+    try:
+        size = max(0.0, float(value or 0))
+    except (TypeError, ValueError):
+        size = 0.0
+    units = ("B", "KB", "MB", "GB", "TB")
+    idx = 0
+    while size >= 1024 and idx < len(units) - 1:
+        size /= 1024
+        idx += 1
+    text = f"{int(size)} {units[idx]}" if idx == 0 else f"{size:.1f} {units[idx]}"
+    return f"{text}/s" if per_second else text
