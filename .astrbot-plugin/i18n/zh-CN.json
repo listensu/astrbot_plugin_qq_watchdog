@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "display_name": "QQ 看门狗",
+    "display_name": "看门狗",
     "short_desc": "QQ 端掉线检测与多渠道告警（状态机 + 防抖 + 邮件/Webhook）",
     "desc": "监控 QQ(OneBot v11) 平台端在线状态，掉线/恢复时通过多渠道告警。"
   },

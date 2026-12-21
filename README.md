@@ -1,4 +1,4 @@
-# 🔭 QQ 看门狗 · astrbot_plugin_qq_watchdog
+# 🔭 看门狗 · astrbot_plugin_qq_watchdog
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.30.0%2B-27a7d8)](https://github.com/AstrBotDevs/AstrBot)
 [![Release](https://img.shields.io/github/v/release/listensu/astrbot_plugin_watchdog?color=27a7d8&label=Release)](https://github.com/listensu/astrbot_plugin_watchdog/releases/latest)
@@ -32,7 +32,7 @@
 
 ## 🛠️ 快速配置
 
-WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完整项与说明见配置表单，所有项均有默认值）。也可在状态看板顶部切到「设置」页修改，保存后立即生效，无需重载插件。
+WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整项与说明见配置表单，所有项均有默认值）。也可在状态看板顶部切到「设置」页修改，保存后立即生效，无需重载插件。
 
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ WebUI → 插件管理 → QQ 看门狗 → 插件配置，常用项如下（完
 2. 顶部 **设置 → 账号**，找到「POP3/IMAP/SMTP/Exchange/CardDAV/CalDAV 服务」。
 3. 开启 **IMAP/SMTP 服务**（按提示发一条短信验证密保手机）。
 4. 验证成功后点 **生成授权码**（或「生成新授权码」），复制弹出的 16 位字符；**只显示这一次**，请先存好。旧授权码会在重新生成后失效。
-5. 回到 AstrBot → 插件管理 → QQ 看门狗 → 插件配置，按下面填好并保存：
+5. 回到 AstrBot → 插件管理 → 看门狗 → 插件配置，按下面填好并保存：
 
 | 配置项 | QQ 邮箱示例 |
 | --- | --- |

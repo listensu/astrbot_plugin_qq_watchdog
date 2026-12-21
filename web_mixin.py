@@ -303,19 +303,19 @@ class WebMixin:
                 f"/{PLUGIN_NAME}/dashboard",
                 self._web_dashboard,
                 ["GET", "POST"],
-                "QQ Watchdog dashboard data (GET) and actions (POST) for plugin view",
+                "Watchdog dashboard data (GET) and actions (POST) for plugin view",
             )
             register(
                 f"/{PLUGIN_NAME}/settings",
                 self._web_settings,
                 ["GET", "POST"],
-                "QQ Watchdog plugin view settings (GET) and save (POST)",
+                "Watchdog plugin view settings (GET) and save (POST)",
             )
             register(
                 f"/{PLUGIN_NAME}/metrics",
                 self._web_metrics,
                 ["GET"],
-                "QQ Watchdog Prometheus metrics",
+                "Watchdog Prometheus metrics",
             )
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("注册插件视图 Web API 失败: %s", exc)

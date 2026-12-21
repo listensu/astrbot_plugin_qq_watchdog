@@ -237,7 +237,7 @@ class WebhookNotifier(BaseNotifier):
                 headers["X-Gotify-Key"] = self.secret
             return (
                 self.url,
-                {"title": title or "QQ Watchdog", "message": text, "priority": 5},
+                {"title": title or "Watchdog", "message": text, "priority": 5},
                 headers,
             )
 

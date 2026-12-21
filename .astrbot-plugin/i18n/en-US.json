@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "display_name": "QQ Watchdog",
+    "display_name": "Watchdog",
     "short_desc": "QQ adapter outage detection & multi-channel alerts (state machine + debounce + email/Webhook)",
     "desc": "Monitors QQ (OneBot v11) adapter status and sends alerts over multiple channels on outage or recovery."
   },

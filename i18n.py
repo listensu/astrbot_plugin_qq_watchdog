@@ -48,13 +48,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "时间：{time}\n"
             "建议操作：{action}"
         ),
-        "alert_title_offline": "QQ 看门狗：{target} 掉线",
-        "alert_title_recover": "QQ 看门狗：{target} 已恢复",
-        "alert_title_repeat": "QQ 看门狗：{target} 仍处于离线",
-        "alert_title_escalate": "QQ 看门狗：{target} 持续离线（升级通知）",
+        "alert_title_offline": "看门狗：{target} 掉线",
+        "alert_title_recover": "看门狗：{target} 已恢复",
+        "alert_title_repeat": "看门狗：{target} 仍处于离线",
+        "alert_title_escalate": "看门狗：{target} 持续离线（升级通知）",
         "event_escalate": "离线升级",
         "alert_escalate": (
-            "【QQ 看门狗 · 离线升级通知】\n"
+            "【看门狗 · 离线升级通知】\n"
             "事件：{event}\n"
             "被监控端：{target}\n"
             "时间：{time}\n"
@@ -64,9 +64,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "原因判定：{cause}\n"
             "建议操作：{action}"
         ),
-        "alert_title_agg_offline": "QQ 看门狗：{n} 个目标离线",
+        "alert_title_agg_offline": "看门狗：{n} 个目标离线",
         "alert_agg_offline": (
-            "【QQ 看门狗 · 多目标离线告警】\n"
+            "【看门狗 · 多目标离线告警】\n"
             "时间：{time}\n"
             "{lines}\n"
             "建议操作：请检查相关协议端进程与连接，必要时重启。"
@@ -74,9 +74,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "agg_line_offline": (
             "- {target}（连续失败 {failures} 次，最后错误：{reason}；原因：{cause}）"
         ),
-        "alert_title_agg_recover": "QQ 看门狗：{n} 个目标已恢复",
+        "alert_title_agg_recover": "看门狗：{n} 个目标已恢复",
         "alert_agg_recover": (
-            "【QQ 看门狗 · 多目标恢复通知】\n"
+            "【看门狗 · 多目标恢复通知】\n"
             "时间：{time}\n"
             "{lines}\n"
             "建议操作：无需操作，监控继续。"
@@ -89,7 +89,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "event_repeat": "持续离线",
         "event_test": "测试告警",
         "alert_repeat": (
-            "【QQ 看门狗 · 持续离线提醒】\n"
+            "【看门狗 · 持续离线提醒】\n"
             "事件：{event}\n"
             "被监控端：{target}\n"
             "时间：{time}\n"
@@ -105,7 +105,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cause_disabled": "未判定（外网连通性检测未启用）",
         # 命令回复
         "cmd_status": (
-            "QQ 看门狗状态\n"
+            "看门狗状态\n"
             "启用：{enabled}\n"
             "被监控端：{target}\n"
             "当前状态：{state}\n"
@@ -120,7 +120,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "授权码指纹：{fp}"
         ),
         "cmd_probe": (
-            "QQ 看门狗 · 即时探测\n"
+            "看门狗 · 即时探测\n"
             "结果：{result}\n"
             "判定方式：{method}\n"
             "耗时：{elapsed}s\n"
@@ -211,14 +211,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "delivered_by": "已送达：{channels}",
         "undelivered_saved": "告警未能送达，已本地记录。",
         "cmd_history_empty": "暂无掉线/恢复记录。",
-        "cmd_history_header": "QQ 看门狗 · 最近事件（最多 {n} 条，最新在前）\n",
+        "cmd_history_header": "看门狗 · 最近事件（最多 {n} 条，最新在前）\n",
         "cmd_history_line": "{time}  {target}  {state}{duration}  [{method}] {reason}",
         "cmd_history_duration": "（离线 {duration}）",
         "state_online": "恢复在线",
         "state_offline": "掉线",
         "state_recovering": "恢复中",
         "state_suspect": "可疑",
-        "cmd_stats_header": "QQ 看门狗 · 掉线统计\n",
+        "cmd_stats_header": "看门狗 · 掉线统计\n",
         "cmd_stats_target": "【{target}】\n",
         "cmd_stats_today": "今日：掉线 {offline} 次，累计离线 {offline_time}\n",
         "cmd_stats_week": (
@@ -230,13 +230,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_resend_none": "没有待补发的未送达告警。",
         "cmd_resend_no_channel": "当前没有可用的告警渠道，未送达告警仍保留在队列中（{pending} 条）。",
         "cmd_resend_result": "补发完成：成功 {delivered} 条，仍失败 {failed} 条，过期丢弃 {expired} 条；队列剩余 {pending} 条。",
-        "cmd_report_header": "QQ 看门狗 · 可用率报告（近 {days} 天）\n",
+        "cmd_report_header": "看门狗 · 可用率报告（近 {days} 天）\n",
         "cmd_report_uptime": "可用率：{uptime}%（离线 {offline_time}，统计 {days} 天）\n",
         "cmd_report_outage": "掉线：{offline} 次｜平均恢复 {mttr}｜平均无故障 {mtbf}｜最长离线 {max_offline}\n",
         "cmd_report_worst": "最差一天：{worst}\n",
         "cmd_report_worst_day": "{date}（掉线 {offline} 次，离线 {duration}）",
         "cmd_report_period_bad": "天数参数无效，用法：/wd_report [天数]（默认 7，最大 90）",
-        "cmd_diag_header": "QQ 看门狗 · 诊断包（已脱敏）\n",
+        "cmd_diag_header": "看门狗 · 诊断包（已脱敏）\n",
         "cmd_diag_target": "- 目标 {target}：解析实例 {resolved}，状态 {state}，失败/成功 {fail}/{ok}，最近探活 {last_probe}，确认={acked}，升级={escalated}，最后错误：{reason}\n",
         "cmd_diag_channels": "渠道：{channels}\n",
         "cmd_diag_breaker": "熔断：{breaker}\n",
@@ -253,10 +253,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "btn_mute_done": "已静默 60 分钟。",
         "btn_probe_done": "探测 {target}：{result}（{elapsed}s，{reason}）",
         "btn_none": "无操作。",
-        "alert_title_flap": "QQ 看门狗：{target} 反复掉线（抖动）",
+        "alert_title_flap": "看门狗：{target} 反复掉线（抖动）",
         "event_flap": "抖动",
         "alert_flap": (
-            "【QQ 看门狗 · 抖动告警】\n"
+            "【看门狗 · 抖动告警】\n"
             "事件：{event}\n"
             "被监控端：{target}\n"
             "时间：{time}\n"
@@ -266,40 +266,40 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "原因判定：{cause}\n"
             "建议操作：{action}"
         ),
-        "daily_title": "QQ 看门狗 · 每日摘要（{date}）",
+        "daily_title": "看门狗 · 每日摘要（{date}）",
         "cmd_daily_line": "- {target}：昨日可用率 {uptime}%，掉线 {offline} 次，离线 {offline_time}\n",
         "cmd_daily_week": "  近 7 天可用率 {uptime}%，掉线 {offline} 次\n",
-        "weekly_title": "QQ 看门狗 · 周报（{date}）",
+        "weekly_title": "看门狗 · 周报（{date}）",
         "cmd_weekly_line": "- {target}：近 7 天可用率 {uptime7}%，掉线 {offline7} 次，离线 {offline_time7}；近 30 天可用率 {uptime30}%\n",
         "cmd_weekly_none": "暂无监控统计数据。\n",
-        "alert_title_group_gone": "QQ 看门狗：机器人被移出群 {group}",
+        "alert_title_group_gone": "看门狗：机器人被移出群 {group}",
         "alert_group_gone": (
-            "【QQ 看门狗 · 群事件告警】\n"
+            "【看门狗 · 群事件告警】\n"
             "事件：机器人被移出群或群已解散\n"
             "群号：{group}\n"
             "时间：{time}\n"
             "建议操作：确认该群是否仍存在、机器人是否需要重新邀请。"
         ),
-        "alert_title_group_back": "QQ 看门狗：机器人已回到群 {group}",
+        "alert_title_group_back": "看门狗：机器人已回到群 {group}",
         "alert_group_back": (
-            "【QQ 看门狗 · 群事件恢复】\n"
+            "【看门狗 · 群事件恢复】\n"
             "事件：机器人重新出现在群列表\n"
             "群号：{group}\n"
             "时间：{time}"
         ),
-        "alert_title_muted": "QQ 看门狗：机器人在群 {group} 被禁言",
+        "alert_title_muted": "看门狗：机器人在群 {group} 被禁言",
         "alert_muted": (
-            "【QQ 看门狗 · 禁言告警】\n"
+            "【看门狗 · 禁言告警】\n"
             "事件：机器人在关注群被禁言\n"
             "群号：{group}\n"
             "预计解除：{until}\n"
             "时间：{time}\n"
             "建议操作：联系群管理员解除禁言。"
         ),
-        "alert_title_unmuted": "QQ 看门狗：群 {group} 禁言已解除",
-        "alert_unmuted": ("【QQ 看门狗 · 禁言解除】\n群号：{group}\n时间：{time}"),
+        "alert_title_unmuted": "看门狗：群 {group} 禁言已解除",
+        "alert_unmuted": ("【看门狗 · 禁言解除】\n群号：{group}\n时间：{time}"),
         "cmd_check_ok": "配置自检通过：未发现问题。",
-        "cmd_check_header": "QQ 看门狗 · 配置自检\n发现 {n} 个问题：\n",
+        "cmd_check_header": "看门狗 · 配置自检\n发现 {n} 个问题：\n",
         "chk_no_channel": "未启用任何可用的告警渠道（告警将无法送达）",
         "chk_target_unresolved": "监控目标 '{target}' 未匹配到平台实例（可用 /wd_list 查看）",
         "chk_service_bad": "service_targets 项无效：{detail}",
@@ -321,7 +321,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "en-US": {
         "alert_offline": (
-            "[QQ Watchdog OFFLINE]\n"
+            "[Watchdog OFFLINE]\n"
             "Event: {event}\n"
             "Target: {target}\n"
             "Time: {time}\n"
@@ -331,19 +331,19 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Suggested action: {action}"
         ),
         "alert_recover": (
-            "[QQ Watchdog RECOVERED]\n"
+            "[Watchdog RECOVERED]\n"
             "Event: {event}\n"
             "Target: {target}\n"
             "Time: {time}\n"
             "Suggested action: {action}"
         ),
-        "alert_title_offline": "QQ Watchdog: {target} offline",
-        "alert_title_recover": "QQ Watchdog: {target} recovered",
-        "alert_title_repeat": "QQ Watchdog: {target} still offline",
-        "alert_title_escalate": "QQ Watchdog: {target} still offline (escalated)",
+        "alert_title_offline": "Watchdog: {target} offline",
+        "alert_title_recover": "Watchdog: {target} recovered",
+        "alert_title_repeat": "Watchdog: {target} still offline",
+        "alert_title_escalate": "Watchdog: {target} still offline (escalated)",
         "event_escalate": "offline escalation",
         "alert_escalate": (
-            "[QQ Watchdog · OFFLINE ESCALATION]\n"
+            "[Watchdog · OFFLINE ESCALATION]\n"
             "Event: {event}\n"
             "Target: {target}\n"
             "Time: {time}\n"
@@ -353,9 +353,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Cause: {cause}\n"
             "Suggested action: {action}"
         ),
-        "alert_title_agg_offline": "QQ Watchdog: {n} targets offline",
+        "alert_title_agg_offline": "Watchdog: {n} targets offline",
         "alert_agg_offline": (
-            "[QQ Watchdog · MULTIPLE TARGETS OFFLINE]\n"
+            "[Watchdog · MULTIPLE TARGETS OFFLINE]\n"
             "Time: {time}\n"
             "{lines}\n"
             "Suggested action: Check the protocol adapter processes and connections, restart if needed."
@@ -363,9 +363,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "agg_line_offline": (
             "- {target} (consecutive failures: {failures}, last error: {reason}; cause: {cause})"
         ),
-        "alert_title_agg_recover": "QQ Watchdog: {n} targets recovered",
+        "alert_title_agg_recover": "Watchdog: {n} targets recovered",
         "alert_agg_recover": (
-            "[QQ Watchdog · MULTIPLE TARGETS RECOVERED]\n"
+            "[Watchdog · MULTIPLE TARGETS RECOVERED]\n"
             "Time: {time}\n"
             "{lines}\n"
             "Suggested action: No action needed; monitoring continues."
@@ -378,7 +378,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "event_repeat": "still offline",
         "event_test": "test alert",
         "alert_repeat": (
-            "[QQ Watchdog · STILL OFFLINE]\n"
+            "[Watchdog · STILL OFFLINE]\n"
             "Event: {event}\n"
             "Target: {target}\n"
             "Time: {time}\n"
@@ -393,7 +393,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cause_unknown": "undetermined",
         "cause_disabled": "undetermined (external connectivity check disabled)",
         "cmd_status": (
-            "QQ Watchdog status\n"
+            "Watchdog status\n"
             "Enabled: {enabled}\n"
             "Target: {target}\n"
             "State: {state}\n"
@@ -408,7 +408,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Secret fingerprint: {fp}"
         ),
         "cmd_probe": (
-            "QQ Watchdog · on-demand probe\n"
+            "Watchdog · on-demand probe\n"
             "Result: {result}\n"
             "Method: {method}\n"
             "Elapsed: {elapsed}s\n"
@@ -499,14 +499,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "delivered_by": "Delivered via: {channels}",
         "undelivered_saved": "Alert could not be delivered; saved locally.",
         "cmd_history_empty": "No offline/recovery events yet.",
-        "cmd_history_header": "QQ Watchdog · recent events (up to {n}, newest first)\n",
+        "cmd_history_header": "Watchdog · recent events (up to {n}, newest first)\n",
         "cmd_history_line": "{time}  {target}  {state}{duration}  [{method}] {reason}",
         "cmd_history_duration": " (offline {duration})",
         "state_online": "recovered",
         "state_offline": "offline",
         "state_recovering": "recovering",
         "state_suspect": "suspect",
-        "cmd_stats_header": "QQ Watchdog · outage stats\n",
+        "cmd_stats_header": "Watchdog · outage stats\n",
         "cmd_stats_target": "[{target}]\n",
         "cmd_stats_today": "Today: {offline} offline event(s), total offline {offline_time}\n",
         "cmd_stats_week": (
@@ -518,13 +518,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_resend_none": "No undelivered alerts to resend.",
         "cmd_resend_no_channel": "No alert channel available; {pending} undelivered alert(s) kept in queue.",
         "cmd_resend_result": "Resend finished: {delivered} delivered, {failed} failed, {expired} expired; {pending} left in queue.",
-        "cmd_report_header": "QQ Watchdog · Availability report (last {days} days)\n",
+        "cmd_report_header": "Watchdog · Availability report (last {days} days)\n",
         "cmd_report_uptime": "Uptime: {uptime}% (offline {offline_time} of {days} days)\n",
         "cmd_report_outage": "Outages: {offline} | avg recovery {mttr} | avg uptime {mtbf} | longest {max_offline}\n",
         "cmd_report_worst": "Worst day: {worst}\n",
         "cmd_report_worst_day": "{date} ({offline} outage(s), offline {duration})",
         "cmd_report_period_bad": "Invalid days; usage: /wd_report [days] (default 7, max 90)",
-        "cmd_diag_header": "QQ Watchdog · Diagnostics (sanitized)\n",
+        "cmd_diag_header": "Watchdog · Diagnostics (sanitized)\n",
         "cmd_diag_target": "- Target {target}: resolved instance {resolved}, state {state}, fail/ok {fail}/{ok}, last probe {last_probe}, acked={acked}, escalated={escalated}, last error: {reason}\n",
         "cmd_diag_channels": "Channels: {channels}\n",
         "cmd_diag_breaker": "Breaker: {breaker}\n",
@@ -541,10 +541,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "btn_mute_done": "Muted for 60 minutes.",
         "btn_probe_done": "Probe {target}: {result} ({elapsed}s, {reason})",
         "btn_none": "No action.",
-        "alert_title_flap": "QQ Watchdog: {target} flapping (repeated offline)",
+        "alert_title_flap": "Watchdog: {target} flapping (repeated offline)",
         "event_flap": "flapping",
         "alert_flap": (
-            "[QQ Watchdog · FLAPPING]\n"
+            "[Watchdog · FLAPPING]\n"
             "Event: {event}\n"
             "Target: {target}\n"
             "Time: {time}\n"
@@ -554,40 +554,40 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "Cause: {cause}\n"
             "Suggested action: {action}"
         ),
-        "daily_title": "QQ Watchdog · Daily summary ({date})",
+        "daily_title": "Watchdog · Daily summary ({date})",
         "cmd_daily_line": "- {target}: yesterday uptime {uptime}%, {offline} outage(s), offline {offline_time}\n",
         "cmd_daily_week": "  last 7 days uptime {uptime}%, {offline} outage(s)\n",
-        "weekly_title": "QQ Watchdog · Weekly report ({date})",
+        "weekly_title": "Watchdog · Weekly report ({date})",
         "cmd_weekly_line": "- {target}: 7-day uptime {uptime7}%, {offline7} outage(s), offline {offline_time7}; 30-day uptime {uptime30}%\n",
         "cmd_weekly_none": "No monitoring statistics yet.\n",
-        "alert_title_group_gone": "QQ Watchdog: bot removed from group {group}",
+        "alert_title_group_gone": "Watchdog: bot removed from group {group}",
         "alert_group_gone": (
-            "[QQ Watchdog · GROUP EVENT]\n"
+            "[Watchdog · GROUP EVENT]\n"
             "Event: bot was removed from the group or the group was dissolved\n"
             "Group: {group}\n"
             "Time: {time}\n"
             "Suggested action: check whether the group still exists and re-invite the bot if needed."
         ),
-        "alert_title_group_back": "QQ Watchdog: bot back in group {group}",
+        "alert_title_group_back": "Watchdog: bot back in group {group}",
         "alert_group_back": (
-            "[QQ Watchdog · GROUP EVENT RECOVERED]\n"
+            "[Watchdog · GROUP EVENT RECOVERED]\n"
             "Event: bot appears in the group list again\n"
             "Group: {group}\n"
             "Time: {time}"
         ),
-        "alert_title_muted": "QQ Watchdog: bot muted in group {group}",
+        "alert_title_muted": "Watchdog: bot muted in group {group}",
         "alert_muted": (
-            "[QQ Watchdog · MUTED]\n"
+            "[Watchdog · MUTED]\n"
             "Event: bot was muted in a watched group\n"
             "Group: {group}\n"
             "Muted until: {until}\n"
             "Time: {time}\n"
             "Suggested action: ask a group admin to lift the mute."
         ),
-        "alert_title_unmuted": "QQ Watchdog: mute lifted in group {group}",
-        "alert_unmuted": ("[QQ Watchdog · MUTE LIFTED]\nGroup: {group}\nTime: {time}"),
+        "alert_title_unmuted": "Watchdog: mute lifted in group {group}",
+        "alert_unmuted": ("[Watchdog · MUTE LIFTED]\nGroup: {group}\nTime: {time}"),
         "cmd_check_ok": "Config check passed: no issues found.",
-        "cmd_check_header": "QQ Watchdog · Config check\n{n} issue(s) found://n",
+        "cmd_check_header": "Watchdog · Config check\n{n} issue(s) found://n",
         "chk_no_channel": "No alert channel is enabled (alerts cannot be delivered)",
         "chk_target_unresolved": "Watch target '{target}' matches no platform instance (use /wd_list)",
         "chk_service_bad": "Invalid service_targets item: {detail}",

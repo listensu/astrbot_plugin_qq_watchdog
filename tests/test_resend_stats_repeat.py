@@ -91,7 +91,7 @@ def run_cmd(plugin: QQWatchdogPlugin, cmd: str, *args, **kwargs) -> list[str]:
 def pending_item(ts: float | None = None, **extra) -> dict:
     item = {
         "event": "offline",
-        "title": "QQ 看门狗：aiocqhttp 掉线",
+        "title": "看门狗：aiocqhttp 掉线",
         "text": "离线",
         "ts": time.time() if ts is None else ts,
         "attempts": 0,
@@ -116,7 +116,7 @@ def test_flush_undelivered_delivers_and_clears(tmp_path, monkeypatch) -> None:
     res = asyncio.run(p._flush_undelivered(force=True))
     assert res == {"delivered": 1, "failed": 0, "expired": 0, "pending": 0}
     assert p.store.pending_undelivered() == []
-    assert len(fake.calls) == 1 and fake.calls[0][0].startswith("QQ 看门狗")
+    assert len(fake.calls) == 1 and fake.calls[0][0].startswith("看门狗")
 
 
 def test_flush_undelivered_waits_for_backoff_then_records_failure(
