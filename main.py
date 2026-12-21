@@ -1186,17 +1186,7 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
     @filter.command("wd_help", alias=COMMAND_ALIASES["wd_help"])
     async def cmd_help(self, event: AstrMessageEvent) -> None:
         """列出命令。"""
-        yield event.plain_result(
-            "/wd_status /wd_probe [目标] /wd_list /wd_bind <渠道> /wd_test [渠道] "
-            "/wd_mute <分钟> /wd_ack [目标|all] /wd_report [天数] /wd_diag "
-            "/wd_check /wd_export /wd_resend /wd_history [条数] /wd_stats "
-            "/wd_code <值> /wd_on /wd_off /wd_help\n"
-            "中文命令：/看门狗状态 /看门狗探测 [目标] /看门狗列表 /看门狗绑定 <渠道> "
-            "/看门狗测试 [渠道] /看门狗静默 <分钟> /看门狗确认 [目标|all] "
-            "/看门狗报告 [天数] /看门狗诊断 /看门狗检查 /看门狗导出 /看门狗补发 "
-            "/看门狗历史 [条数] /看门狗统计 /看门狗指纹 <值> /看门狗开启 "
-            "/看门狗关闭 /看门狗帮助"
-        )
+        yield event.plain_result(t("cmd_help", await self._locale(event)))
 
     # ------------------------------------------------------------------
     async def _locale(self, event: AstrMessageEvent) -> str:

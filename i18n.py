@@ -137,6 +137,38 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_on_ok": "监控已启用。",
         "cmd_off_ok": "监控已停用。",
         "cmd_admin_only": "该命令仅管理员可用。",
+        "cmd_help": (
+            "🐕 看门狗监控 · 命令帮助\n"
+            "\n"
+            "【查看】\n"
+            "/wd_status · 运行状态\n"
+            "/wd_probe [目标] · 立即探活\n"
+            "/wd_list · 平台实例\n"
+            "/wd_stats · 掉线统计\n"
+            "/wd_report [天数] · 可用率报告\n"
+            "/wd_history [条数] · 最近事件\n"
+            "/wd_diag · 诊断包\n"
+            "/wd_check · 配置自检\n"
+            "/wd_export · 导出脱敏数据\n"
+            "\n"
+            "【操作】\n"
+            "/wd_test [渠道] · 发送测试告警\n"
+            "/wd_bind <渠道> · 绑定当前会话\n"
+            "/wd_mute <分钟> · 临时静默\n"
+            "/wd_ack [目标|all] · 确认离线\n"
+            "/wd_resend · 补发未送达告警\n"
+            "/wd_code <值> · 记录/比对指纹\n"
+            "/wd_on / /wd_off · 启用/停用监控\n"
+            "/wd_help · 本帮助\n"
+            "\n"
+            "【中文别名】把 /wd_ 换成 /看门狗：\n"
+            "/看门狗状态 /看门狗探测 /看门狗列表\n"
+            "/看门狗统计 /看门狗报告 /看门狗历史\n"
+            "/看门狗测试 /看门狗绑定 /看门狗静默\n"
+            "/看门狗确认 /看门狗补发 /看门狗指纹\n"
+            "/看门狗诊断 /看门狗检查 /看门狗导出\n"
+            "/看门狗开启 /看门狗关闭 /看门狗帮助"
+        ),
         "cmd_usage_bind": "用法：/wd_bind <channel>",
         "cmd_code_usage": "用法：/wd_code <值>（按 MD5 比对，不回显原值）",
         "cmd_code_stored": "已按 MD5 存放指纹：{fp}…（原值未保存、未回显）",
@@ -359,6 +391,38 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "cmd_on_ok": "Monitoring enabled.",
         "cmd_off_ok": "Monitoring disabled.",
         "cmd_admin_only": "Admin only.",
+        "cmd_help": (
+            "🐕 Watchdog · Command help\n"
+            "\n"
+            "[View]\n"
+            "/wd_status · Runtime status\n"
+            "/wd_probe [target] · Probe now\n"
+            "/wd_list · Platform instances\n"
+            "/wd_stats · Outage stats\n"
+            "/wd_report [days] · Availability report\n"
+            "/wd_history [n] · Recent events\n"
+            "/wd_diag · Diagnostics\n"
+            "/wd_check · Config self-check\n"
+            "/wd_export · Export sanitized data\n"
+            "\n"
+            "[Actions]\n"
+            "/wd_test [channel] · Send test alert\n"
+            "/wd_bind <channel> · Bind this session\n"
+            "/wd_mute <minutes> · Mute alerts\n"
+            "/wd_ack [target|all] · Acknowledge offline\n"
+            "/wd_resend · Resend undelivered alerts\n"
+            "/wd_code <value> · Store/compare fingerprint\n"
+            "/wd_on / /wd_off · Enable/disable monitoring\n"
+            "/wd_help · This help\n"
+            "\n"
+            "[Chinese aliases] replace /wd_ with /看门狗:\n"
+            "/看门狗状态 /看门狗探测 /看门狗列表\n"
+            "/看门狗统计 /看门狗报告 /看门狗历史\n"
+            "/看门狗测试 /看门狗绑定 /看门狗静默\n"
+            "/看门狗确认 /看门狗补发 /看门狗指纹\n"
+            "/看门狗诊断 /看门狗检查 /看门狗导出\n"
+            "/看门狗开启 /看门狗关闭 /看门狗帮助"
+        ),
         "cmd_usage_bind": "Usage: /wd_bind <channel>",
         "cmd_code_usage": "Usage: /wd_code <value> (compared by MD5; input is never echoed)",
         "cmd_code_stored": "MD5 fingerprint stored: {fp}… (raw value not saved or echoed)",

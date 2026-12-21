@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from astrbot.api.star import StarTools  # noqa: E402
-from astrbot_plugin_qq_watchdog.i18n import format_duration  # noqa: E402
+from astrbot_plugin_qq_watchdog.i18n import format_duration, t  # noqa: E402
 from astrbot_plugin_qq_watchdog.main import (  # noqa: E402
     _UNDELIVERED_TTL,
     QQWatchdogPlugin,
@@ -456,3 +456,17 @@ def test_wd_help_lists_new_commands(tmp_path, monkeypatch) -> None:
         "/看门狗列表",
     ):
         assert cmd in text
+    # 分组分行排版：命令与说明同行，中文别名分组列出。
+    lines = text.splitlines()
+    assert (
+        "【查看】" in lines
+        and "【操作】" in lines
+        and "【中文别名】把 /wd_ 换成 /看门狗：" in lines
+    )
+    assert "/wd_status · 运行状态" in lines
+    assert "/wd_help · 本帮助" in lines
+    for cmd in ("/wd_resend", "/wd_history", "/wd_stats", "/wd_code"):
+        assert sum(1 for ln in lines if ln.startswith(cmd)) == 1
+    assert sum(ln.count("/看门狗帮助") for ln in lines) == 1
+    en = t("cmd_help", "en-US")
+    assert "[View]" in en and "[Actions]" in en and "/wd_status · Runtime status" in en
