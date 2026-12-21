@@ -17,6 +17,7 @@
 - **每周周报**：新增 `weekly_summary_enable` / `weekly_summary_weekday` / `weekly_summary_time`，每周指定星期推送近 7 天与近 30 天可用率、掉线次数与离线时长。
 - **断网归因**：新增 `connectivity_check_enable` / `connectivity_check_urls` / `connectivity_timeout`；掉线时探测本机外网，区分「被监控端/适配器异常」与「本机断网」，写入告警「原因判定」、模板 `{cause}`、聚合告警与看板目标标签；每个离线周期只探测一次。
 - **看板趋势图**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一次，保留最近 240 点）与近 7 天可用率柱状图。
+- **默认探活更灵敏**：`probe_interval` 默认 30 → 10 秒、`probe_timeout` 默认 5 → 3 秒，掉线判定由约 90 秒缩短到约 30 秒（`offline_threshold=3` 时），恢复判定约 20 秒；既有配置中已显式保存的值不受影响。
 
 ## v1.3.1 — 2026-12-19
 

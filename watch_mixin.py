@@ -34,7 +34,7 @@ class WatchMixin:
         # 先让 AstrBot 完成平台加载，避免刚启动时误判下线。
         await asyncio.sleep(5)
         while not self._stop_event.is_set():
-            interval = max(5, int(self._cfg("probe_interval", 30)))
+            interval = max(5, int(self._cfg("probe_interval", 10)))
             try:
                 self._record_system_history()
                 if self._cfg("enabled", True):
@@ -688,7 +688,7 @@ class WatchMixin:
             return None
         if self._group_watcher is None:
             self._group_watcher = GroupEventWatcher(
-                base, groups, timeout=float(self._cfg("probe_timeout", 5) or 5)
+                base, groups, timeout=float(self._cfg("probe_timeout", 3) or 3)
             )
         return self._group_watcher
 

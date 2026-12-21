@@ -409,7 +409,7 @@ class ConfigMixin:
         """按目标构造探活器：服务目标用 ServiceProbe，平台目标用 PlatformProbe。"""
         spec = self._service_spec_by_label.get(target)
         if spec is not None:
-            return ServiceProbe(spec, timeout=float(self._cfg("probe_timeout", 5) or 5))
+            return ServiceProbe(spec, timeout=float(self._cfg("probe_timeout", 3) or 3))
         raw_groups = self._cfg("watch_groups", [])
         if isinstance(raw_groups, str):
             raw_groups = re.split(r"[,，;；\s]+", raw_groups)
@@ -423,7 +423,7 @@ class ConfigMixin:
             platform_id=self._resolve_platform_id(target),
             http_status_url=str(self._cfg("http_status_url", "")),
             heartbeat_timeout=_safe_int(self._cfg("heartbeat_timeout", 120), 120),
-            timeout=float(self._cfg("probe_timeout", 5) or 5),
+            timeout=float(self._cfg("probe_timeout", 3) or 3),
             check_login_info=bool(self._cfg("check_login_info", False)),
             watch_groups=groups,
             group_idle_timeout=float(self._cfg("group_idle_timeout", 0) or 0),

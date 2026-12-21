@@ -184,7 +184,7 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
         self.logger.info(
             "已启动监控：targets=%s interval=%ss",
             ", ".join(self._targets),
-            self._cfg("probe_interval", 30),
+            self._cfg("probe_interval", 10),
         )
 
     async def terminate(self) -> None:
@@ -1092,7 +1092,7 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
         pending = self.store.pending_undelivered()
         settings = {
             "enabled": bool(self._cfg("enabled", True)),
-            "probe_interval": _safe_int(self._cfg("probe_interval", 30), 30),
+            "probe_interval": _safe_int(self._cfg("probe_interval", 10), 10),
             "offline_threshold": _safe_int(self._cfg("offline_threshold", 3), 3),
             "online_threshold": _safe_int(self._cfg("online_threshold", 2), 2),
             "alert_cooldown": _safe_int(self._cfg("alert_cooldown", 600), 600),

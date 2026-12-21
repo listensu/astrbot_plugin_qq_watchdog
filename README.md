@@ -38,7 +38,7 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | --- | --- | --- |
 | `watch_target` | `aiocqhttp` | 适配器类型名或平台实例 ID；填错会误判离线，用 `/wd_probe` 核对 |
 | `watch_targets` | `[]` | 多目标列表，非空时覆盖 `watch_target` |
-| `probe_interval` / `probe_timeout` | 30 / 5 | 探活周期与单次超时（秒） |
+| `probe_interval` / `probe_timeout` | 10 / 3 | 探活周期与单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
 | `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选（看板「设置」页可点「自动检测」扫描本机 3000/3001/5700/6700 端口） |
@@ -153,6 +153,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 - **每周周报**：新增 `weekly_summary_enable` / `weekly_summary_weekday` / `weekly_summary_time`，每周指定星期推送近 7 天与近 30 天可用率、掉线次数与离线时长。
 - **断网归因**：新增 `connectivity_check_enable` / `connectivity_check_urls` / `connectivity_timeout`；掉线时探测本机外网，告警正文、模板 `{cause}`、聚合告警与看板目标显示「适配器异常 / 本机断网 / 未判定」，每个离线周期只探测一次。
 - **看板趋势图**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一次，保留最近 240 点）与近 7 天可用率柱状图。
+- **默认探活更灵敏**：`probe_interval` 默认 30 → 10 秒、`probe_timeout` 默认 5 → 3 秒，掉线判定约 30 秒、恢复判定约 20 秒；已有配置里显式保存的值不受影响。
 
 ## 📮 问题反馈
 

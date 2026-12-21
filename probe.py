@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_TIMEOUT = 5.0
+DEFAULT_TIMEOUT = 3.0
 
 
 @dataclass
@@ -183,7 +183,9 @@ async def detect_onebot_http_api(
     """
     host = (host or "127.0.0.1").strip() or "127.0.0.1"
     timeout = max(0.2, min(float(timeout or 0.8), 5.0))
-    targets = [(port, f"http://{host}:{port}/get_status") for port in _parse_ports(ports)]
+    targets = [
+        (port, f"http://{host}:{port}/get_status") for port in _parse_ports(ports)
+    ]
     return list(
         await asyncio.gather(
             *(_probe_onebot_http(port, url, timeout) for port, url in targets)
