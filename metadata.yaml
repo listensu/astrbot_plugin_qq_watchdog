@@ -1,9 +1,9 @@
 # 插件 ID 由 name + author 组成，发布后请保持两者稳定。
 name: astrbot_plugin_qq_watchdog
-author: watchdog-dev
-version: "1.3.2"
+author: listensu
+version: "1.4.0"
 desc: 监控 QQ(OneBot v11) 平台端在线状态，掉线/恢复时通过多渠道告警。
-display_name: QQ 看门狗
+display_name: 看门狗监控
 short_desc: QQ 端掉线检测与多渠道告警（状态机 + 防抖 + 邮件/Webhook）
 category: utility
 tags:
@@ -30,7 +30,7 @@ support_platforms:
 # 依据本地 AstrBot v4.30.5 源码核实的 API 与启动日志确定。
 astrbot_version: ">=4.30.0"
 
-repo: https://github.com/listensu/astrbot_plugin_qq_watchdog
+repo: https://github.com/listensu/astrbot_plugin_watchdog
 
 views:
   - name: status

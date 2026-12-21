@@ -1,10 +1,10 @@
 # 🔭 QQ 看门狗 · astrbot_plugin_qq_watchdog
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.30.0%2B-27a7d8)](https://github.com/AstrBotDevs/AstrBot)
-[![Release](https://img.shields.io/github/v/release/listensu/astrbot_plugin_qq_watchdog?color=27a7d8&label=Release)](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases/latest)
+[![Release](https://img.shields.io/github/v/release/listensu/astrbot_plugin_watchdog?color=27a7d8&label=Release)](https://github.com/listensu/astrbot_plugin_watchdog/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 
-[**下载最新 zip / 查看 Release →**](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases/latest)
+[**下载最新 zip / 查看 Release →**](https://github.com/listensu/astrbot_plugin_watchdog/releases/latest)
 
 监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp` 等平台实例）是否在线，掉线时优先通过官方机器人（平台会话）推送告警、邮件与 Webhook 兜底，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
 
@@ -131,13 +131,17 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ## 📜 更新日志
 
-当前版本：`1.3.2`（2026-12-19，详见 [Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
+当前版本：`1.4.0`（2026-12-21，详见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
 
 > 本表**只保留当前版本**；完整历史见 [CHANGELOG.md](CHANGELOG.md)。纯文档更新不记入本表。
 
+- **作者标识更正**：`metadata.yaml` 作者由 `watchdog-dev` 改为 GitHub 账号 `listensu`，插件 ID 随之变为 `listensu/astrbot_plugin_qq_watchdog`（数据目录按插件 `name` 取，历史监控数据不受影响）。
+- **显示名精简**：插件显示名由「QQ 看门狗」改为「看门狗监控」。
+- **仓库改名**：GitHub 仓库由 `astrbot_plugin_qq_watchdog` 改名为 `astrbot_plugin_watchdog`（旧地址自动跳转），`repo` 字段与文档链接已同步。
+
 ## 📮 问题反馈
 
-有问题请发 [Issues](https://github.com/listensu/astrbot_plugin_qq_watchdog/issues) 或者加群：
+有问题请发 [Issues](https://github.com/listensu/astrbot_plugin_watchdog/issues) 或者加群：
 
 - QQ 群：[点击链接加入群聊【推送测试群】](https://qm.qq.com/q/lI9hEhZWfe)
 

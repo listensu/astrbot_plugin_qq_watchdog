@@ -1,10 +1,15 @@
 # 更新日志
 
 本文件记录「QQ 看门狗」插件的主要版本更新，最新版本排在最前。
-完整变更与安装包校验见 [GitHub Releases](https://github.com/listensu/astrbot_plugin_qq_watchdog/releases)。
+完整变更与安装包校验见 [GitHub Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases)。
 
 版本号规则：大更新升 MAJOR，新功能/小更新升 MINOR，修复/文档/打包升 PATCH。
 
+## v1.4.0 — 2026-12-21
+
+- **作者标识更正**：`metadata.yaml` 的 `author` 由 `watchdog-dev` 改为 GitHub 账号 `listensu`；插件 ID 随之由 `watchdog-dev/astrbot_plugin_qq_watchdog` 变为 `listensu/astrbot_plugin_qq_watchdog`（数据目录按 `name` 取，历史监控数据不受影响）。
+- **显示名精简**：`display_name` 由「QQ 看门狗」改为「看门狗监控」。
+- **仓库改名**：GitHub 仓库由 `listensu/astrbot_plugin_qq_watchdog` 改名为 `listensu/astrbot_plugin_watchdog`（旧地址自动跳转）；`metadata.yaml` 的 `repo` 与 README/文档链接已同步。
 
 ## v1.3.1 — 2026-12-19
 
