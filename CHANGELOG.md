@@ -68,6 +68,8 @@
 4. 回到 AstrBot 看板「设置 → 监控与探活」，在 `http_status_url` 旁点 **自动检测** 自动填入，或手动填写 `http://127.0.0.1:3000/get_status`，保存即生效。
 5. 验证：`/wd_probe` 查看探活方式与原因，`/wd_check` 复核配置。
 
+> **更严格复核登录态（可选）**：开启 `check_login_info` 后，基础探活成功还会调用同地址的 `get_login_info`，拿不到 `user_id` 即判异常，可识别「HTTP 接口在线但 QQ 已被挤下线」；该检查依赖 `http_status_url`。
+
 其他 OneBot v11 协议端（Lagrange.OneBot、LLOneBot、go-cqhttp 等）同理：开启 HTTP 服务、记下端口，按 `http://<host>:<port>/get_status` 填写即可。协议端强制 Token 鉴权时看门狗当前无法携带鉴权头，请为该服务单独留空 Token 并限制监听地址。
 
 ### 校验和
@@ -76,7 +78,7 @@
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`c02fdedd4e943cdf382922742712eddd19776cfa6839e7379ca228da5a3c0082`（158365 字节 / 28 文件）
+SHA-256：`b2426e307c2368faed895c4b1b428c618342d8b7a734a6a3f97188a0ffa7cf1c`（158479 字节 / 28 文件）
 
 ### 已知问题
 

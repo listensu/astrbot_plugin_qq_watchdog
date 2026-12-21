@@ -102,6 +102,8 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 4. 回到 AstrBot 看板「设置 → 监控与探活」，在 `http_status_url` 旁点 **自动检测**——扫描本机 `3000 / 3001 / 5700 / 6700` 端口，识别到 OneBot 风格 JSON 后自动填入首个可用地址（如 `http://127.0.0.1:3000/get_status`），并列出全部候选（在线 / 离线、延迟，点击可切换）；也可以直接手动填写该地址，保存即生效。
 5. 验证：`/wd_probe` 查看探活方式与原因，`/wd_check` 复核配置。
 
+> **更严格复核登录态（可选）**：开启 `check_login_info` 后，基础探活成功还会调用同地址的 `get_login_info`，拿不到 `user_id` 即判异常，可识别「HTTP 接口在线但 QQ 已被挤下线」；该检查依赖 `http_status_url`。
+
 > 其他 OneBot v11 协议端（Lagrange.OneBot、LLOneBot、go-cqhttp 等）同理：开启 HTTP 服务、记下端口，按 `http://<host>:<port>/get_status` 填写即可；若协议端强制 Token 鉴权，看门狗当前无法携带鉴权头，请为该服务单独留空 Token 并限制监听地址。
 
 ## 📝 指令
