@@ -80,6 +80,30 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 
 > 其他邮箱（163、Gmail 等）同理：在邮箱设置里开启 SMTP，获取**授权码/应用专用密码**后填入即可。授权码会由框架写入本地配置文件，请勿截图外传或提交到公开仓库。
 
+### 🔌 如何设置协议端 HTTP 服务（可选，推荐）
+
+`http_status_url` 是第二种探活方式（HTTP `GET /get_status`），也是账号登录态复核（`check_login_info`）、群事件检测（`check_group_events`）与看板「自动检测」的基础。留空也能靠「平台适配器接口 + 消息心跳」监控；填了之后可以直接向协议端确认 QQ 是否在线，判定更准确。
+
+**以 NapCat（OneBot v11）为例：**
+
+1. 打开 NapCat WebUI（默认 `http://127.0.0.1:6099`），进入 **网络配置**。
+2. 在 **HTTP 服务器** 下点 **新建**，按下表填写：
+
+| 配置项 | 建议值 | 说明 |
+| --- | --- | --- |
+| 名称 | `watchdog-http` | 任意，仅作标识 |
+| 启用 | 开 | 不启用则端口不监听 |
+| Host | `127.0.0.1` | 只监听本机最安全；协议端与 AstrBot 不在同一台机器时填 `0.0.0.0`，并自行用防火墙限制来源 |
+| 端口 | `3000` | 看板「自动检测」默认扫描 `3000 / 3001 / 5700 / 6700`；用其他端口也可以手动填 |
+| 消息格式 | `array`（或 `string`） | 不影响 `/get_status` 与 `get_login_info` |
+| Token | **留空** | 看门狗 HTTP 请求不带鉴权头，填了 Token 会返回 401 / 403；配合仅监听 `127.0.0.1` 即可保证安全 |
+
+3. 保存（NapCat 一般热生效，无需重启），浏览器访问 `http://127.0.0.1:3000/get_status`，应返回类似 `{"status":"ok","retcode":0,"data":{"online":true,"good":true}}` 的 JSON；返回 404 / 401 说明服务未开启、端口不对或填了 Token。
+4. 回到 AstrBot 看板「设置 → 监控与探活」，在 `http_status_url` 旁点 **自动检测**——扫描本机 `3000 / 3001 / 5700 / 6700` 端口，识别到 OneBot 风格 JSON 后自动填入首个可用地址（如 `http://127.0.0.1:3000/get_status`），并列出全部候选（在线 / 离线、延迟，点击可切换）；也可以直接手动填写该地址，保存即生效。
+5. 验证：`/wd_probe` 查看探活方式与原因，`/wd_check` 复核配置。
+
+> 其他 OneBot v11 协议端（Lagrange.OneBot、LLOneBot、go-cqhttp 等）同理：开启 HTTP 服务、记下端口，按 `http://<host>:<port>/get_status` 填写即可；若协议端强制 Token 鉴权，看门狗当前无法携带鉴权头，请为该服务单独留空 Token 并限制监听地址。
+
 ## 📝 指令
 
 默认仅管理员可用（`admins_only=true`），英文与中文命令等价：
@@ -130,7 +154,7 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 189 passed
+python -m pytest tests/ -q          # 193 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```

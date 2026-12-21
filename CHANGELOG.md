@@ -46,13 +46,37 @@
 - **依赖**：`httpx`、`aiosmtplib`（启用邮件渠道需安装 `aiosmtplib`）。
 - 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
 
+### 协议端 HTTP 服务怎么设置
+
+本版新增的「OneBot HTTP 地址一键自动检测」与 `http_status_url` 探活，需要协议端开启 **HTTP 服务器**（OneBot v11 HTTP API）。不开启也能靠平台适配器与消息心跳监控，但开启后可直接向协议端确认 QQ 在线状态，并解锁账号登录态复核与群事件检测。
+
+以 NapCat 为例：
+
+1. 打开 NapCat WebUI（默认 `http://127.0.0.1:6099`），进入 **网络配置**。
+2. 在 **HTTP 服务器** 下点 **新建**：
+
+| 配置项 | 建议值 | 说明 |
+| --- | --- | --- |
+| 名称 | `watchdog-http` | 任意，仅作标识 |
+| 启用 | 开 | 不启用则端口不监听 |
+| Host | `127.0.0.1` | 只监听本机最安全；协议端与 AstrBot 不在同一台机器时填 `0.0.0.0` 并自行用防火墙限制来源 |
+| 端口 | `3000` | 自动检测默认扫描 `3000 / 3001 / 5700 / 6700`；其他端口可手动填 |
+| 消息格式 | `array`（或 `string`） | 不影响 `/get_status` 与 `get_login_info` |
+| Token | **留空** | 看门狗 HTTP 请求不带鉴权头，填了 Token 会返回 401 / 403；配合仅监听 `127.0.0.1` 即可保证安全 |
+
+3. 保存（NapCat 一般热生效，无需重启），浏览器访问 `http://127.0.0.1:3000/get_status`，应返回类似 `{"status":"ok","retcode":0,"data":{"online":true,"good":true}}` 的 JSON。
+4. 回到 AstrBot 看板「设置 → 监控与探活」，在 `http_status_url` 旁点 **自动检测** 自动填入，或手动填写 `http://127.0.0.1:3000/get_status`，保存即生效。
+5. 验证：`/wd_probe` 查看探活方式与原因，`/wd_check` 复核配置。
+
+其他 OneBot v11 协议端（Lagrange.OneBot、LLOneBot、go-cqhttp 等）同理：开启 HTTP 服务、记下端口，按 `http://<host>:<port>/get_status` 填写即可。协议端强制 Token 鉴权时看门狗当前无法携带鉴权头，请为该服务单独留空 Token 并限制监听地址。
+
 ### 校验和
 
 ```powershell
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`b08f2398eead08b78983270b3cfc26177bce22593d58a774ee81e7285870f68a`（157480 字节 / 28 文件）
+SHA-256：`c02fdedd4e943cdf382922742712eddd19776cfa6839e7379ca228da5a3c0082`（158365 字节 / 28 文件）
 
 ### 已知问题
 
