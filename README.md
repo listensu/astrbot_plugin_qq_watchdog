@@ -41,7 +41,7 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | `probe_interval` / `probe_timeout` | 30 / 5 | 探活周期与单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
-| `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选 |
+| `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选（看板「设置」页可点「自动检测」扫描本机 3000/3001/5700/6700 端口） |
 | `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人；授权码获取见下文 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` / `webhook_type` | 关 / 空 | Webhook 开关、地址、签名密钥与预设类型 |
 | `webhook_template` / `webhook_sign_enable` | 空 / 关 | 自定义 JSON 模板（`$title` `$text` `$content` `$timestamp`）与 HMAC 签名头 |

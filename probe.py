@@ -98,6 +98,99 @@ async def check_external_connectivity(
     )
 
 
+DEFAULT_ONEBOT_HTTP_PORTS: tuple[int, ...] = (3000, 3001, 5700, 6700)
+
+
+def _parse_ports(raw: Any) -> list[int]:
+    """把候选端口配置（None / 字符串 / 列表）解析为去重端口列表。"""
+    if raw is None:
+        return list(DEFAULT_ONEBOT_HTTP_PORTS)
+    if isinstance(raw, str):
+        items = re.split(r"[,，;；\s]+", raw)
+    elif isinstance(raw, (list, tuple, set)):
+        items = [str(item) for item in raw]
+    else:
+        items = []
+    ports: list[int] = []
+    for item in items:
+        try:
+            port = int(str(item).strip())
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 65535 and port not in ports:
+            ports.append(port)
+    return ports or list(DEFAULT_ONEBOT_HTTP_PORTS)
+
+
+async def _probe_onebot_http(port: int, url: str, timeout: float) -> dict[str, Any]:
+    """探测单个候选端口的 ``/get_status`` 是否为 OneBot HTTP API。"""
+    started = time.monotonic()
+    entry: dict[str, Any] = {
+        "port": port,
+        "url": url,
+        "ok": False,
+        "online": False,
+        "status": "unreachable",
+        "reason": "",
+        "latency_ms": 0.0,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await asyncio.wait_for(client.get(url), timeout=timeout)
+        entry["latency_ms"] = round((time.monotonic() - started) * 1000.0, 1)
+        if resp.status_code != 200:
+            entry["reason"] = f"HTTP {resp.status_code}"
+            return entry
+        try:
+            data = resp.json()
+        except ValueError:
+            entry["reason"] = "非 JSON 响应（可能不是 OneBot HTTP API）"
+            return entry
+        if not isinstance(data, dict) or not any(
+            key in data for key in ("retcode", "status", "good", "online", "data")
+        ):
+            entry["reason"] = "响应不符合 OneBot 格式"
+            return entry
+        raw_payload = data.get("data")
+        payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else data
+        good = bool(payload.get("good", data.get("good", True)))
+        online = bool(payload.get("online", data.get("online", True))) and good
+        entry.update(
+            ok=True,
+            online=online,
+            status="online" if online else "offline",
+            reason="" if online else "接口可用但协议端报告离线",
+        )
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        entry["reason"] = f"超时（{timeout:g}s）"
+        entry["latency_ms"] = round((time.monotonic() - started) * 1000.0, 1)
+    except Exception as exc:  # noqa: BLE001 - 单个端口失败不影响其他候选
+        entry["reason"] = f"不可达（{type(exc).__name__}）"
+        entry["latency_ms"] = round((time.monotonic() - started) * 1000.0, 1)
+    return entry
+
+
+async def detect_onebot_http_api(
+    host: str = "127.0.0.1",
+    ports: Any = None,
+    timeout: float = 0.8,
+) -> list[dict[str, Any]]:
+    """并发探测本机常见端口上的 OneBot v11 HTTP API（看板「自动检测」）。
+
+    对每个候选端口请求 ``/get_status``：HTTP 200 且返回 OneBot 风格 JSON
+    （含 retcode / status / good / online / data 之一）即视为可用候选。
+    结果保持候选端口顺序（默认 3000 / 3001 / 5700 / 6700），单个端口失败不影响其他端口。
+    """
+    host = (host or "127.0.0.1").strip() or "127.0.0.1"
+    timeout = max(0.2, min(float(timeout or 0.8), 5.0))
+    targets = [(port, f"http://{host}:{port}/get_status") for port in _parse_ports(ports)]
+    return list(
+        await asyncio.gather(
+            *(_probe_onebot_http(port, url, timeout) for port, url in targets)
+        )
+    )
+
+
 class PlatformProbe:
     """对被监控端执行探活。
 

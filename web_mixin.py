@@ -6,7 +6,7 @@ import json
 import re
 import time
 from .dispatcher import ChannelBreaker
-from .probe import parse_service_targets
+from .probe import detect_onebot_http_api, parse_service_targets
 from .state_machine import WatchState
 from .utils import PLUGIN_NAME
 from .utils import _day_key
@@ -323,7 +323,7 @@ class WebMixin:
     async def _dashboard_action(
         self, payload: dict[str, Any], username: str | None = None
     ) -> dict[str, Any]:
-        """执行视图按钮操作：probe / ack / mute / test / run_cycle。"""
+        """执行视图按钮操作：probe / ack / mute / test / run_cycle / detect_http。"""
         action = str(payload.get("action", "") or "").strip().lower()
         target = str(payload.get("target", "") or "").strip()
         targets = list(self._targets)
@@ -413,6 +413,21 @@ class WebMixin:
                 "ok": True,
                 "action": action,
                 "dashboard": self._dashboard_payload(),
+            }
+        if action == "detect_http":
+            try:
+                candidates = await detect_onebot_http_api()
+            except Exception as exc:  # noqa: BLE001 - 检测失败返回错误给前端
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": f"检测失败：{exc}",
+                }
+            return {
+                "ok": True,
+                "action": action,
+                "candidates": candidates,
+                "available": [item for item in candidates if item.get("ok")],
             }
         return {"ok": False, "action": action, "error": "unknown action"}
 

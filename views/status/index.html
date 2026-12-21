@@ -456,6 +456,15 @@
   }
   .secret-toggle:hover { background: rgba(148, 163, 184, 0.12); color: var(--text); }
   .secret-toggle svg { width: 16px; height: 16px; }
+  .detect-wrap { display: flex; gap: 6px; align-items: stretch; }
+  .detect-wrap .inp { flex: 1 1 auto; min-width: 0; }
+  .detect-wrap .detect-btn { flex: 0 0 auto; min-height: 38px; padding: 0 12px; border-radius: 11px; font-size: 12.5px; }
+  .detect-result { font-size: 11.5px; line-height: 1.55; color: var(--muted-2); word-break: break-all; display: flex; flex-direction: column; gap: 4px; }
+  .detect-result[hidden] { display: none; }
+  .detect-result.ok { color: #86efac; }
+  .detect-result.error { color: #fda4af; }
+  .detect-link { align-self: flex-start; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; word-break: break-all; text-align: left; }
+  .detect-link:hover { color: var(--text); }
   .switch { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; padding: 3px 0; }
   .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
   .switch-track {
@@ -1417,6 +1426,12 @@
         return '<option value="' + esc(option) + '"' + (String(value) === String(option) ? " selected" : "") + ">" + esc(label) + "</option>";
       }).join("") + "</select></div>";
     }
+    if (key === "http_status_url") {
+      const text = value == null ? "" : String(value);
+      return '<div class="detect-wrap"><input type="text" class="inp" data-text="' + esc(key) + '" value="' + esc(text) +
+        '" placeholder="' + esc(meta.placeholder || "") + '"><button type="button" class="btn btn-ghost detect-btn" data-detect-http>自动检测</button></div>' +
+        '<div class="detect-result" data-detect-result hidden></div>';
+    }
     const text = value == null ? "" : String(value);
     if (/_template$/.test(key) || text.indexOf("\n") >= 0) {
       return '<textarea class="inp" rows="4" data-text="' + esc(key) + '" placeholder="' + esc(meta.placeholder || "") + '">' + esc(text) + "</textarea>";
@@ -1531,6 +1546,78 @@
       else out[key] = value == null ? "" : value;
     });
     return out;
+  }
+
+  let httpDetecting = false;
+
+  function applyHttpStatusUrl(url) {
+    const value = String(url || "").trim();
+    if (!value) return;
+    settingsState.config.http_status_url = value;
+    const input = document.querySelector('#settingsContent [data-text="http_status_url"]');
+    if (input) input.value = value;
+    afterSettingsChange();
+    showToast("已填入 " + value + "，保存设置后生效", "ok");
+  }
+
+  function renderHttpDetectResult(box, candidates) {
+    if (!box) return;
+    const list = Array.isArray(candidates) ? candidates : [];
+    const found = list.filter((item) => item && item.ok);
+    box.hidden = false;
+    if (found.length) {
+      box.className = "detect-result ok";
+      box.innerHTML = "<div>检测到 " + found.length + " 个可用地址（点击可填入）：</div>" +
+        found.map((item) => {
+          const url = String(item.url || "");
+          const state = item.online === false ? "（离线）" : "（在线）";
+          const suffix = typeof item.latency_ms === "number" ? " · " + Math.round(item.latency_ms) + " ms" : "";
+          return '<button type="button" class="detect-link" data-use-http-url="' + esc(url) + '">' +
+            esc(url + state + suffix) + "</button>";
+        }).join("");
+      return;
+    }
+    box.className = "detect-result error";
+    const tried = list.map((item) => (item && item.port ? String(item.port) : "")).filter(Boolean);
+    box.textContent = "未检测到可用的 OneBot HTTP API" +
+      (tried.length ? "（已尝试端口：" + tried.join("、") + "）" : "") +
+      "，请确认协议端已开启 HTTP 服务，或手动填写地址。";
+  }
+
+  async function detectOneBotHttp(btn) {
+    if (httpDetecting) return;
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.apiPost !== "function") {
+      showBridgeMissing();
+      return;
+    }
+    const control = btn.closest(".setting-control");
+    const box = control ? control.querySelector("[data-detect-result]") : null;
+    httpDetecting = true;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "检测中…";
+    if (box) { box.hidden = true; box.textContent = ""; }
+    try {
+      const res = await bridge.apiPost("dashboard", { action: "detect_http" });
+      if (!res || !res.ok) throw new Error((res && res.error) || "接口返回异常");
+      const candidates = Array.isArray(res.candidates) ? res.candidates : [];
+      const found = candidates.filter((item) => item && item.ok);
+      renderHttpDetectResult(box, candidates);
+      if (found.length) applyHttpStatusUrl(found[0].url);
+      else showToast("未检测到可用的 OneBot HTTP API，请确认协议端已开启 HTTP 服务", "error");
+    } catch (err) {
+      if (box) {
+        box.hidden = false;
+        box.className = "detect-result error";
+        box.textContent = "检测失败：" + errorMessage(err);
+      }
+      showToast("检测失败：" + errorMessage(err), "error");
+    } finally {
+      httpDetecting = false;
+      btn.disabled = false;
+      btn.textContent = original;
+    }
   }
 
   async function loadSettings(manual) {
@@ -1861,10 +1948,19 @@
 
   $("settingsContent").addEventListener("click", (event) => {
     const target = event.target && event.target.closest
-      ? event.target.closest("[data-tag-remove],[data-tags-add],[data-secret-toggle]")
+      ? event.target.closest("[data-tag-remove],[data-tags-add],[data-secret-toggle],[data-detect-http],[data-use-http-url]")
       : null;
     if (!target) return;
     event.preventDefault();
+    if (target.hasAttribute("data-detect-http")) {
+      detectOneBotHttp(target);
+      return;
+    }
+    const useUrl = target.getAttribute("data-use-http-url");
+    if (useUrl) {
+      applyHttpStatusUrl(useUrl);
+      return;
+    }
     const removeKey = target.getAttribute("data-tag-remove");
     if (removeKey) {
       const index = Number(target.getAttribute("data-tag-index"));

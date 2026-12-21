@@ -232,7 +232,7 @@
     },
     "http_status_url": {
       "description": "Adapter HTTP /get_status URL",
-      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only."
+      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only. Use Auto-detect on the dashboard Settings tab to scan local ports 3000/3001/5700/6700."
     },
     "check_login_info": {
       "description": "Verify account login via get_login_info",
