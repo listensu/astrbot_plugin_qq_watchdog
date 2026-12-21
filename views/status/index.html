@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>QQ 看门狗 · 状态看板</title>
+<title>看门狗 · 状态看板</title>
 <style>
   :root {
     --bg: #070c17;
@@ -537,8 +537,8 @@
         <svg viewBox="0 0 24 24"><path d="M2.5 12h4.2l2.3-6.2 4.5 12.4 2.4-6.2h5.6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <div>
-        <div class="eyebrow">ASTRBOT · QQ WATCHDOG</div>
-        <h1>QQ 看门狗 <span class="h1-sub" id="pageSubTitle">· 状态看板</span></h1>
+        <div class="eyebrow">ASTRBOT · WATCHDOG</div>
+        <h1>看门狗 <span class="h1-sub" id="pageSubTitle">· 状态看板</span></h1>
       </div>
     </div>
     <nav class="top-tabs" role="tablist" aria-label="页面切换">
@@ -1689,7 +1689,7 @@
   }
 
   function showBridgeMissing() {
-    showNotice("未检测到 AstrBot 视图桥接，请从 AstrBot WebUI 的「插件 → QQ 看门狗 → 状态看板」打开此页面。", true);
+    showNotice("未检测到 AstrBot 视图桥接，请从 AstrBot WebUI 的「插件 → 看门狗 → 状态看板」打开此页面。", true);
     $("heroChips").innerHTML = '<span class="chip">等待 AstrBot WebUI 连接</span>';
     if ($("sysUpdated")) $("sysUpdated").textContent = "等待连接";
     if ($("sysContent")) $("sysContent").innerHTML = '<div class="sys-empty">等待从 AstrBot WebUI 打开此视图</div>';
