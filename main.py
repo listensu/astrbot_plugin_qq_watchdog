@@ -1294,7 +1294,6 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
                     locale,
                     size=format_bytes(plugin.get("data_bytes")),
                 ),
-                t("cmd_sys_note", locale),
             ]
         )
         yield event.plain_result("".join(parts))

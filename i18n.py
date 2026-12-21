@@ -150,14 +150,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "（累计 ↑ {sent_total} / ↓ {recv_total}）\n"
         ),
         "cmd_sys_proc": (
-            "AstrBot 进程（含本插件）：PID {pid} · CPU {cpu}%（占整机）"
+            "AstrBot 进程：PID {pid} · CPU {cpu}%（占整机）"
             "· 内存 {rss}（{mem_percent}%）· 线程 {threads} · 运行 {uptime}\n"
         ),
         "cmd_sys_data": "插件数据目录：{size}\n",
-        "cmd_sys_note": (
-            "说明：插件运行在 AstrBot 进程内，不单独占进程，"
-            "CPU/内存为进程整体占用，无法隔离到单个插件。"
-        ),
         "cmd_help": (
             "🐕 看门狗监控 · 命令帮助\n"
             "\n"
@@ -427,14 +423,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
             " (total ↑ {sent_total} / ↓ {recv_total})\n"
         ),
         "cmd_sys_proc": (
-            "AstrBot process (incl. plugin): PID {pid} · CPU {cpu}% (of host)"
+            "AstrBot process: PID {pid} · CPU {cpu}% (of host)"
             " · mem {rss} ({mem_percent}%) · threads {threads} · uptime {uptime}\n"
         ),
         "cmd_sys_data": "Plugin data dir: {size}\n",
-        "cmd_sys_note": (
-            "Note: the plugin runs inside the AstrBot process and does not spawn "
-            "its own process; CPU/memory above are process-wide, not per-plugin."
-        ),
         "cmd_help": (
             "🐕 Watchdog · Command help\n"
             "\n"

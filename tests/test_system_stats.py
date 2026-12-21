@@ -374,11 +374,12 @@ def test_cmd_sys_outputs_server_and_process_usage(tmp_path, monkeypatch) -> None
     assert "网络：" in text and "累计" in text
     # 进程 CPU 已折算为整机占比（25% / 4 核 = 6.2%），内存占比 256MB / 16GB = 1.6%
     assert (
-        "AstrBot 进程（含本插件）：PID 4321 · CPU 6.2%（占整机）"
+        "AstrBot 进程：PID 4321 · CPU 6.2%（占整机）"
         "· 内存 256.0 MB（1.6%）· 线程 12" in text
     )
     assert "插件数据目录：2.0 KB" in text
-    assert "插件运行在 AstrBot 进程内" in text
+    assert "含本插件" not in text
+    assert "说明：" not in text
     # Windows 上不出现负载均值
     assert "负载" not in text
 
