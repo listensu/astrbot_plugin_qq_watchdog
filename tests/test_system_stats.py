@@ -113,6 +113,8 @@ class FakePsutil:
 def test_sampler_collects_sections_and_network_rates(tmp_path, monkeypatch) -> None:
     fake = FakePsutil()
     monkeypatch.setattr(sysinfo_mod, "psutil", fake)
+    # 固定 load_avg 为 None（模拟 Windows），避免 Linux/macOS CI 上取到真实负载值
+    monkeypatch.setattr(sysinfo_mod, "get_load_avg", lambda: None)
     clock = {"now": 2000.0}
     monkeypatch.setattr(sysinfo_mod.time, "time", lambda: clock["now"])
 
