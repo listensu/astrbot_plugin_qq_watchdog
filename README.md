@@ -20,7 +20,7 @@
 - **服务器状态**：状态看板顶部展示主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；Linux/macOS 额外显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。聊天里可发 `/wd_sys`（`/看门狗系统`）随时查看主机 CPU / 内存 / 磁盘、AstrBot 进程占用、网络速率与插件数据目录大小。
 - **运行趋势**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一个点，保留最近 240 点）与近 7 天可用率柱状图。
 - **模型余额**：读取 AstrBot 已配置的对话模型提供商并查询账户余额——内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter（按预设名或 API 域名自动识别）；其他厂商用 `balance_custom` 自定义 `名称=URL[|金额路径[|币种[|Token]]]`，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮，聊天可发 `/wd_balance`；`balance_alert_threshold` 可在余额不足时经现有渠道告警。
-- **Token 用量与定时推送**：读取 AstrBot 的模型请求账本（`chat_usage`：`chat_request_stats` 与历史 `provider_stats`），看板新增「Token 用量」面板与「刷新用量」按钮，展示今日 / 昨日 / 近 7 天的总 tokens、调用次数、未缓存 / 缓存输入与输出，以及按模型 / 会话 / 插件的明细；聊天发 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）。可设每日 / 每周定时推送（默认关闭），把昨日 + 近 7 天汇总与近 7 天明细经现有告警渠道发送。
+- **Token 用量与定时推送**：读取 AstrBot 的模型请求账本（`chat_usage`：`chat_request_stats` 与历史 `provider_stats`），看板新增「Token 用量」面板与「刷新用量」按钮，展示今日 / 昨日 / 近 7 天的总 tokens、调用次数、未缓存 / 缓存输入与输出，以及按模型 / 会话 / 插件的明细；聊天发 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）。可设每日 / 每周定时推送（默认关闭），把昨日 + 近 7 天汇总与模型 Top 3 经现有告警渠道发送。
 - **断网归因**：检测到掉线时探测本机外网连通性（`connectivity_check_*`），区分「被监控端/适配器异常」与「本机断网」，写入告警正文「原因判定」、模板 `{cause}`、聚合告警与看板目标标签；每个离线周期只探测一次。
 - **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效。
 
@@ -231,7 +231,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 - 总 tokens = 未缓存输入 + 缓存输入 + 输出，同时展示缓存命中率与调用成功次数；
 - **今日**：本地今天 00:00 至今；**昨日**：昨天全天；**近 7 天**：今天之前 7 个完整自然日（不含今天）；
-- 明细按模型（`provider/model`）、会话来源（umo）、插件分组，会话与插件各取 Top 5。
+- 看板按模型（`provider/model`）、会话来源（umo）、插件分组展示明细，会话与插件各取 Top 5；聊天命令与定时推送只保留**按模型 Top 3**，保持消息精简。
 
 **看板**：状态看板新增「Token 用量」面板——今日 / 昨日 / 近 7 天三张汇总卡 + 按模型 / 会话 / 插件明细，点「刷新用量」立即重算；结果缓存 60 秒，看板轮询会自动更新。
 
@@ -245,7 +245,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 **定时推送**（默认关闭，走现有告警渠道——平台会话 / 邮件 / Webhook，由渠道配置决定）：
 
-- `usage_daily_enable` + `usage_daily_time`（默认 `09:00`）：每天到点后发一次「用量日报」，包含昨日汇总、近 7 天汇总与日均、按模型 / 会话 / 插件明细；
+- `usage_daily_enable` + `usage_daily_time`（默认 `09:00`）：每天到点后发一次「用量日报」，包含昨日汇总、近 7 天汇总与日均、按模型 Top 3；
 - `usage_weekly_enable` + `usage_weekly_weekday`（默认 `mon`）+ `usage_weekly_time`（默认 `09:00`）：每周指定星期到点后发一次「用量周报」，内容结构相同；
 - 与每日摘要 / 周报一样，到点后的首轮探活周期发送一次并按日期去重；推送与命令只包含 token 数量与分组名称，不包含密钥，也不估算费用；
 - `/wd_check` 会校验两个推送时间格式；`/wd_export` 的配置摘要包含这些开关与时间。
@@ -319,7 +319,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ### 新增
 
-- **Token 用量与定时推送**：新增 `usage_enable` / `usage_daily_enable` / `usage_daily_time` / `usage_weekly_enable` / `usage_weekly_weekday` / `usage_weekly_time` 配置与 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）命令。读取 AstrBot 请求级用量账本（`chat_usage`：`chat_request_stats` + 历史 `provider_stats`），看板新增「Token 用量」面板（今日 / 昨日 / 近 7 天汇总 + 按模型 / 会话 / 插件明细 + 刷新按钮）；支持每日 / 每周定时推送（昨日 + 近 7 天，经现有告警渠道发送）。
+- **Token 用量与定时推送**：新增 `usage_enable` / `usage_daily_enable` / `usage_daily_time` / `usage_weekly_enable` / `usage_weekly_weekday` / `usage_weekly_time` 配置与 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）命令。读取 AstrBot 请求级用量账本（`chat_usage`：`chat_request_stats` + 历史 `provider_stats`），看板新增「Token 用量」面板（今日 / 昨日 / 近 7 天汇总 + 按模型 / 会话 / 插件明细 + 刷新按钮）；支持每日 / 每周定时推送（昨日 + 近 7 天汇总 + 模型 Top 3，经现有告警渠道发送；聊天与推送只列模型 Top 3，完整会话 / 插件明细仅看板展示）。
 - **模型余额查询**：新增 `balance_enable` / `balance_refresh_interval` / `balance_alert_threshold` / `balance_custom` 配置与 `/wd_balance`（`/看门狗余额`）命令。读取 AstrBot 已配置的对话模型提供商，内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter 余额适配器（按预设名或 API 域名自动识别），其他厂商可在 `balance_custom` 用 `名称=URL[|金额路径[|币种[|Token]]]` 自定义，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮；余额不高于阈值时经现有渠道告警。
 - **OneBot HTTP Token 鉴权**：新增配置项 `http_token`。协议端 HTTP 服务器启用 Token 后，探活 `/get_status`、`get_login_info` 登录态复核、`get_group_list` / `get_group_member_info` 群事件检测以及看板「自动检测」都会自动携带 `Authorization: Bearer <token>`（兼容直接粘贴带 `Bearer` 前缀的 Token）。Token 错误收到 403 时，错误原因会直接提示核对 `http_token`。
 

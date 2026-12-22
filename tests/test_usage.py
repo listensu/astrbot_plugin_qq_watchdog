@@ -419,14 +419,16 @@ def test_format_usage_text_ranges_and_disabled(tmp_path, monkeypatch) -> None:
     assert "Token 用量（近 7 天）" in default
     assert "合计：415 tokens" in default
     assert "调用 2 次（成功 2）" in default
+    assert "输入 330（缓存命中 36.4%）· 输出 85" in default
     assert "按模型：" in default
     assert "deepseek/deepseek-v4-flash：380 tokens · 1 次" in default
     assert "xiaomi/mimo-v2.6-flash：35 tokens · 1 次" in default
-    assert "按会话" in default
-    assert "group:2" in default
-    assert "按插件" in default
-    assert "主流程" in default
-    assert "astrbot team/astrbot" in default
+    # 精简版：消息文本不再展开会话 / 插件明细（仅看板展示）
+    assert "按会话" not in default
+    assert "按插件" not in default
+    assert "group:2" not in default
+    assert "astrbot team/astrbot" not in default
+    assert "未缓存" not in default
     assert "更新时间：" in default
 
     today = p._format_usage_text(payload, "zh-CN", "today")
@@ -471,10 +473,33 @@ def test_format_usage_text_english_and_unknown_names(tmp_path, monkeypatch) -> N
     text = p._format_usage_text(payload, "en-US", "today")
     assert "Token usage (today)" in text
     assert "Total: 15 tokens" in text
+    assert "Input 10 (cache hit 0.0%) · Output 5" in text
     assert "unknown model" in text
-    assert "unknown session" in text
-    assert "main flow" in text
+    assert "unknown session" not in text
+    assert "main flow" not in text
     assert "Updated:" in text
+
+
+def test_format_usage_text_models_top3_only(tmp_path, monkeypatch) -> None:
+    rows = [
+        _rec(
+            NOW - timedelta(minutes=5),
+            provider=f"m/{name}",
+            other=500 - i * 100,
+            cached=0,
+            output=0,
+        )
+        for i, name in enumerate(["a", "b", "c", "d", "e"])
+    ]
+    _patch_fetch(monkeypatch, rows)
+    p = make_plugin(tmp_path, monkeypatch, FakeContext(db=FakeDatabase()))
+    payload = asyncio.run(p._refresh_usage(force=True))
+    text = p._format_usage_text(payload, "zh-CN", "today")
+    assert "按模型：" in text
+    for name in ("m/a", "m/b", "m/c"):
+        assert f"- {name}：" in text
+    assert "m/d" not in text
+    assert "m/e" not in text
 
 
 def test_cmd_usage_and_alias(tmp_path, monkeypatch) -> None:
@@ -552,6 +577,8 @@ def test_maybe_usage_push_daily_dedup(tmp_path, monkeypatch) -> None:
     assert "近 7 天日均：" in body
     assert "按模型：" in body
     assert "deepseek/deepseek-v4-flash：380 tokens · 1 次" in body
+    assert "按会话" not in body
+    assert "按插件" not in body
 
     # 同日不再重复
     assert asyncio.run(p._maybe_usage_push(datetime(2026, 12, 22, 10, 0))) is False

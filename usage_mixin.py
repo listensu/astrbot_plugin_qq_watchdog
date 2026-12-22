@@ -23,6 +23,7 @@ from .utils import _parse_weekdays
 
 _USAGE_TTL = 60.0
 _USAGE_TOP = 5
+_USAGE_TEXT_MODEL_TOP = 3
 
 
 async def fetch_usage_rows(db: Any, start_utc: datetime) -> list[dict[str, Any]]:
@@ -203,21 +204,19 @@ class UsageMixin:
         return lines
 
     def _usage_section_lines(self, summary: Any, locale: str) -> list[str]:
+        """消息文本只列模型 Top 3；会话 / 插件明细仅在看板展示。"""
         data = summary if isinstance(summary, dict) else {}
-        lines: list[str] = []
-        sections = (
-            ("cmd_usage_by_model", "models", "usage_unknown_model"),
-            ("cmd_usage_by_session", "sessions", "usage_unknown_session"),
-            ("cmd_usage_by_plugin", "plugins", "usage_main_flow"),
+        models = data.get("models")
+        if not isinstance(models, list):
+            return []
+        entries = self._usage_entry_lines(
+            models[: max(0, _USAGE_TEXT_MODEL_TOP)],
+            locale,
+            unknown_key="usage_unknown_model",
         )
-        for title_key, list_key, unknown_key in sections:
-            entries = self._usage_entry_lines(
-                data.get(list_key), locale, unknown_key=unknown_key
-            )
-            if entries:
-                lines.append(t(title_key, locale, limit=len(entries)))
-                lines.extend(entries)
-        return lines
+        if not entries:
+            return []
+        return [t("cmd_usage_by_model", locale), *entries]
 
     def _usage_summary_lines(self, summary: Any, locale: str) -> list[str]:
         data = summary if isinstance(summary, dict) else {}
@@ -235,8 +234,6 @@ class UsageMixin:
                 "cmd_usage_breakdown",
                 locale,
                 input=fmt_tokens(data.get("input")),
-                other=fmt_tokens(data.get("input_other")),
-                cached=fmt_tokens(data.get("input_cached")),
                 rate=fmt_rate(data.get("cache_hit_rate")),
                 output=fmt_tokens(data.get("output")),
             ),
@@ -330,7 +327,6 @@ class UsageMixin:
                     )
                 )
                 lines.extend(self._usage_section_lines(w_data, locale))
-        lines.append(t("cmd_usage_updated", locale, time=_fmt_ts(time.time())))
         return title, "\n".join(lines)
 
     @staticmethod
@@ -339,8 +335,6 @@ class UsageMixin:
             "cmd_usage_breakdown",
             locale,
             input=fmt_tokens(data.get("input")),
-            other=fmt_tokens(data.get("input_other")),
-            cached=fmt_tokens(data.get("input_cached")),
             rate=fmt_rate(data.get("cache_hit_rate")),
             output=fmt_tokens(data.get("output")),
         )
