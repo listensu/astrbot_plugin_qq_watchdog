@@ -69,7 +69,7 @@
     },
     "webhook_template": {
       "description": "　└ Custom JSON template (optional)",
-      "hint": "Empty uses the preset format; when set it overrides the request body. Placeholders inside JSON quotes: $title / $text / $content / $timestamp; invalid JSON falls back to the preset."
+      "hint": "Empty uses the preset format; when set it overrides the request body. Placeholders inside JSON quotes: $title=alert title, $text=alert body (multi-line), $content=title + body combined text, $timestamp=Unix timestamp in seconds (integer, no quotes); invalid JSON falls back to the preset."
     },
     "webhook_sign_enable": {
       "description": "　└ Add HMAC signature to JSON requests",
@@ -301,27 +301,27 @@
     },
     "alert_template": {
       "description": "Outage alert template",
-      "hint": "Placeholders: {event} {target} {time} {reason} {failures} {action} Also supports {cause}."
+      "hint": "Placeholders: {event}=event type (outage/recovery/still-offline/escalation/flapping/test), {target}=monitored target, {time}=alert time, {reason}=last error, {failures}=consecutive failures, {action}=suggested action, {duration}=offline duration, {cause}=outage cause (target/adapter vs host network vs undetermined), {flap_count}=flaps in window, {flap_window}=flap window, {level}=escalation level"
     },
     "recover_template": {
       "description": "Recovery notice template",
-      "hint": "Same placeholders as above, plus {cause} (— on recovery)."
+      "hint": "Placeholders: {event}=event type (recovery), {target}=monitored target, {time}=notice time, {reason}=last error, {failures}=consecutive failures, {action}=suggested action, {duration}=offline duration, {cause}=outage cause (— on recovery), {flap_count}=flaps in window, {flap_window}=flap window, {level}=escalation level"
     },
     "repeat_template": {
       "description": "Still-offline reminder template (empty = built-in)",
-      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action} Also supports {cause}."
+      "hint": "Placeholders: {event}=event type (still offline), {target}=monitored target, {time}=reminder time, {duration}=offline duration, {reason}=last error, {failures}=consecutive failures, {action}=suggested action, {cause}=outage cause (target/adapter vs host network vs undetermined), {flap_count}=flaps in window, {flap_window}=flap window, {level}=escalation level"
     },
     "escalate_template": {
       "description": "Escalation template (empty = built-in)",
-      "hint": "Placeholders: {event} {target} {time} {duration} {reason} {failures} {action} {level} Also supports {cause}."
+      "hint": "Placeholders: {event}=event type (escalation), {target}=monitored target, {time}=notice time, {duration}=offline duration, {level}=escalation level, {reason}=last error, {failures}=consecutive failures, {action}=suggested action, {cause}=outage cause (target/adapter vs host network vs undetermined), {flap_count}=flaps in window, {flap_window}=flap window"
     },
     "flap_template": {
       "description": "Flapping template (empty = built-in)",
-      "hint": "Placeholders: {event} {target} {time} {flap_count} {flap_window} {reason} {failures} {action} Also supports {cause}."
+      "hint": "Placeholders: {event}=event type (flapping), {target}=monitored target, {time}=alert time, {flap_count}=flaps in window, {flap_window}=flap window, {reason}=last error, {failures}=consecutive failures, {action}=suggested action, {cause}=outage cause (target/adapter vs host network vs undetermined), {duration}=offline duration, {level}=escalation level"
     },
     "aggregate_template": {
       "description": "Multi-target aggregate template (empty = built-in)",
-      "hint": "Placeholders: {time} {lines} {n} {event}"
+      "hint": "Placeholders: {time}=summary time, {lines}=per-target detail lines (multi-line text with target, consecutive failures, last error, cause), {n}=number of targets in this summary, {event}=event code (offline / recover)"
     },
     "admins_only": {
       "description": "Admin-only commands",
@@ -333,7 +333,7 @@
     },
     "usage_daily_enable": {
       "description": "Daily token usage push",
-      "hint": "Every day at the configured time, push yesterday and last-7-day token usage details through the existing alert channels."
+      "hint": "Every day at the configured time, push yesterday + last-7-day summary and top-3 models token usage through the existing alert channels."
     },
     "usage_daily_time": {
       "description": "Daily usage report time (HH:MM)",
@@ -341,7 +341,7 @@
     },
     "usage_weekly_enable": {
       "description": "Weekly token usage push",
-      "hint": "Every week on the selected weekday at the configured time, push last-7-day (including yesterday) token usage details through the existing alert channels."
+      "hint": "Every week on the selected weekday at the configured time, push yesterday + last-7-day summary and top-3 models token usage through the existing alert channels."
     },
     "usage_weekly_weekday": {
       "description": "Weekly usage report weekday",

@@ -282,7 +282,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 ## 💾 数据与安全
 
 - 数据目录：`data/plugin_data/astrbot_plugin_qq_watchdog/`（`state.json` 存状态快照、最近事件、未送达队列与按天统计；`exports/` 存导出备份）。会话绑定优先存官方 KV（`watchdog.bindings`）。
-- 告警模板支持占位符：`{event} {target} {time} {reason} {failures} {action} {duration} {flap_count} {flap_window} {level} {cause}`；汇总模板用 `{time} {lines} {n} {event}`。
+- 告警模板支持占位符（设置页各模板提示中同样写明含义）：`{event}`=事件类型（掉线/恢复/持续离线/升级/抖动/测试）、`{target}`=被监控端名称、`{time}`=告警时间、`{reason}`=最后错误原因、`{failures}`=连续失败次数、`{action}`=建议操作、`{duration}`=本轮离线时长、`{cause}`=断网归因（适配器异常/本机断网/未判定）、`{flap_count}`=窗口内抖动次数、`{flap_window}`=抖动统计窗口时长、`{level}`=升级级别；汇总模板：`{time}`=汇总时间、`{lines}`=各目标明细行、`{n}`=目标数、`{event}`=事件代码（offline / recover）；Webhook JSON 模板：`$title`=告警标题、`$text`=告警正文、`$content`=标题+正文文本、`$timestamp`=Unix 秒时间戳（整数）。
 - **授权码安全**：邮箱授权码在 WebUI 掩码显示，但会由框架明文写入 `data/config/astrbot_plugin_qq_watchdog_config.json`，提交仓库或截图前请检查；插件自身只保存 MD5 指纹。
 - 建议不要关闭 `admins_only`；渠道优先级推荐「平台会话（官方机器人）优先、邮件兜底」，不要只配单一渠道；告警收件人先填自己邮箱测试。
 
@@ -327,6 +327,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 - **容器 / Docker 部署教程**：新增独立的「容器 / Docker 部署教程」小节——确认两个容器在同一 Docker 网络、NapCat HTTP 服务设 `0.0.0.0` + Token、看板填 `http://<容器名>:3000/get_status` 与 `http_token`、在 AstrBot 容器内运行验证命令，并附常见报错排错表与不同部署形态速查。
 - **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器；新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）与「Token 用量」分组（统计开关、每日 / 每周推送开关与时间）。`/wd_check` 会校验 `balance_custom` 格式与用量推送时间格式。
+- **模板占位符说明**：设置页各告警模板与 Webhook 模板的提示逐项写明占位符含义（如 `{event}`=事件类型、`{target}`=被监控端名称、`{cause}`=断网归因、`$title`=告警标题、`$timestamp`=Unix 秒时间戳），中英文提示同步。
 
 ### 修复
 
