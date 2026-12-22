@@ -6,11 +6,11 @@
 
 [**下载最新 zip / 查看 Release →**](https://github.com/listensu/astrbot_plugin_watchdog/releases/latest)
 
-监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp` 等平台实例）是否在线，掉线时优先通过官方机器人（平台会话）推送告警、邮件与 Webhook 兜底，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
+监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp`）以及 Telegram、Discord、Slack、Satori、KOOK、飞书、钉钉、Misskey 等平台实例是否在线，掉线时优先通过官方机器人（平台会话）推送告警、邮件与 Webhook 兜底，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
 
 ## ✨ 功能
 
-- **探活**：平台实例 `get_status` → HTTP `/get_status` → 消息心跳自动降级；可选账号登录态（`check_login_info`）与群活跃度（`watch_groups`）检查；连续失败 3 次判掉线，连续成功 2 次判恢复。
+- **探活**：平台实例专用探活 → HTTP `/get_status` → 消息心跳自动降级；除 OneBot（`get_status`）外，内置 Telegram / Discord / Slack / Satori / KOOK / 飞书 / 钉钉 / Misskey 八种适配器专用检测器（调各平台客户端接口确认在线并取机器人账号），其它适配器自动回落 `get_status` 或消息心跳；可选账号登录态（`check_login_info`，OneBot）与群活跃度（`watch_groups`）检查；连续失败 3 次判掉线，连续成功 2 次判恢复。
 - **多目标**：`watch_targets` 可同时监控多个平台实例，各自独立状态机、告警与统计；`service_targets` 可顺带监控 HTTP / TCP 服务（`名称=http://...` 或 `名称=tcp://...`）。
 - **告警渠道**：平台会话（`qq_official` / `webchat`，推荐首选）、邮件（SMTP）、Webhook；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。
 - **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签；支持 `webhook_template` 自定义 JSON 请求体模板与 `webhook_sign_enable` HMAC-SHA256 签名（`X-Watchdog-Timestamp` / `X-Watchdog-Signature`）。
@@ -38,8 +38,8 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
-| `watch_target` | `aiocqhttp` | 适配器类型名或平台实例 ID；填错会误判离线，用 `/wd_probe` 核对 |
-| `watch_targets` | `[]` | 多目标列表，非空时覆盖 `watch_target` |
+| `watch_target` | `aiocqhttp` | 适配器类型名或平台实例 ID；支持 OneBot 与 telegram / discord / slack / satori / kook / lark / dingtalk / misskey（其它适配器走消息心跳）；填错会误判离线，用 `/wd_probe` 核对 |
+| `watch_targets` | `[]` | 多目标列表，非空时覆盖 `watch_target`；各目标独立状态机、告警与统计 |
 | `probe_interval` / `probe_timeout` | 10 / 3 | 探活周期与单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
@@ -290,6 +290,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 - 需要 **AstrBot 4.30.0+**（已在 4.30.5 验证）、Python 3.10+；网络请求全部异步（`httpx` / `aiosmtplib`）。
 - v4.30.5 多机器人环境里 `meta.id` 是实例 ID，`aiocqhttp` 是适配器类型名；`watch_target` 两者都可填，插件会优先精确匹配实例 ID。
+- 多平台探活按实例 `meta().name` 分派：`aiocqhttp`（OneBot）走 `get_status`；`telegram` / `discord` / `slack` / `satori` / `kook` / `lark` / `dingtalk` / `misskey` 走各自客户端接口（`get_me`、`is_ready()`、`auth_test`、READY 帧、`get_bot_info`、飞书 bot info、`get_access_token`、`get_current_user`）；其他适配器保持原有 `get_status` / 心跳兜底。
 - **从旧版（v1.0 之前）升级**：旧版嵌套 `channels` 配置会被新 schema 删除，请先在 WebUI 按扁平字段重填渠道参数；数据目录 `state.json` 无需迁移。自 1.2.0 起持久化始终写入插件数据目录，不写插件自身目录。
 
 ## ❓ 常见问题
@@ -304,12 +305,12 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 237 passed
+python -m pytest tests/ -q          # 261 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
 
-CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`sysinfo.py`（服务器状态采集）、`balance.py`/`balance_mixin.py`（模型余额）、`usage.py`/`usage_mixin.py`（Token 用量）、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
+CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`platform_health.py`（多平台适配器专用探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`sysinfo.py`（服务器状态采集）、`balance.py`/`balance_mixin.py`（模型余额）、`usage.py`/`usage_mixin.py`（Token 用量）、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
 
 ## 📜 更新日志
 
@@ -325,6 +326,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ### 改进
 
+- **多平台适配器探活**：新增 `platform_health.py`，为 Telegram（`get_me`）、Discord（`is_ready()` / `application_info`）、Slack（`auth_test`）、Satori（running / READY 帧 / websocket / logins）、KOOK（`get_bot_info`）、飞书（开放平台 bot info）、钉钉（websocket 状态 + `get_access_token`）、Misskey（`get_current_user`）提供专用检测器，按平台实例 `meta().name` 自动分派并取机器人账号；非 OneBot 平台不再误用 OneBot 的 HTTP `/get_status`，探活支持多目标消息心跳按平台实例分别记录。
 - **容器 / Docker 部署教程**：新增独立的「容器 / Docker 部署教程」小节——确认两个容器在同一 Docker 网络、NapCat HTTP 服务设 `0.0.0.0` + Token、看板填 `http://<容器名>:3000/get_status` 与 `http_token`、在 AstrBot 容器内运行验证命令，并附常见报错排错表与不同部署形态速查。
 - **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器；新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）与「Token 用量」分组（统计开关、每日 / 每周推送开关与时间）。`/wd_check` 会校验 `balance_custom` 格式与用量推送时间格式。
 - **模板占位符说明**：设置页各告警模板与 Webhook 模板的提示逐项写明占位符含义（如 `{event}`=事件类型、`{target}`=被监控端名称、`{cause}`=断网归因、`$title`=告警标题、`$timestamp`=Unix 秒时间戳），中英文提示同步。

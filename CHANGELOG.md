@@ -11,6 +11,7 @@
 
 ### 新增
 
+- **多平台适配器探活**：新增 `platform_health.py`，除 OneBot（`aiocqhttp`）外，内置 Telegram（`get_me`）、Discord（`is_ready()` / `application_info`）、Slack（`auth_test`）、Satori（running / READY 帧 / websocket / logins）、KOOK（`get_bot_info`）、飞书（开放平台 bot info）、钉钉（websocket 状态 + `get_access_token`）、Misskey（`get_current_user`）八种适配器专用检测器，按平台实例 `meta().name` 自动分派并取机器人账号；其它适配器保持原有 `get_status` / 消息心跳兜底。非 OneBot 平台不再误用 OneBot HTTP `/get_status`；`watch_targets` 多目标消息心跳按各平台实例分别记录。
 - **Token 用量与定时推送**：新增 `usage_enable` / `usage_daily_enable` / `usage_daily_time` / `usage_weekly_enable` / `usage_weekly_weekday` / `usage_weekly_time` 配置与 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）命令。读取 AstrBot 请求级用量账本（`chat_usage`：`chat_request_stats` + 历史 `provider_stats`），看板新增「Token 用量」面板（今日 / 昨日 / 近 7 天汇总 + 按模型 / 会话 / 插件明细 + 刷新按钮）；支持每日 / 每周定时推送（昨日 + 近 7 天，经现有告警渠道发送）。
 - **模型余额查询**：新增 `balance_enable` / `balance_refresh_interval` / `balance_alert_threshold` / `balance_custom` 配置与 `/wd_balance`（`/看门狗余额`）命令。读取 AstrBot 已配置的对话模型提供商，内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter 余额适配器（按预设名 / 类型 / API 域名自动识别）；其他厂商可在 `balance_custom` 用 `名称=URL[|金额路径[|币种[|Token]]]` 自定义，Token 省略时按名称或域名自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮；余额不高于 `balance_alert_threshold` 时经现有渠道告警。
 - **OneBot HTTP Token 鉴权**：新增配置项 `http_token`（默认留空）。填写后，探活 `/get_status`、`get_login_info` 登录态复核、`get_group_list` / `get_group_member_info` 群事件检测，以及看板「自动检测」全部自动携带 `Authorization: Bearer <token>`；兼容直接粘贴带 `Bearer ` 前缀的值。
@@ -37,7 +38,7 @@
 
 ### 下载与安装
 
-- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，32 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
+- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，33 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
 - **依赖**：`httpx`、`aiosmtplib`（启用邮件渠道需安装 `aiosmtplib`）。
 - 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
 
@@ -58,11 +59,12 @@
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`d581bcff6822a6a07f550d5ed80d4da1cf4193191bf717cb6f6869a715c3cf65`（191050 字节 / 32 文件）
+SHA-256：`be0ff20c01f5c0c3006b2a4773cc7bb943f62562cd1b0fed886e87638daa30ca`（198765 字节 / 33 文件）
 
 ### 已知问题
 
 - 自动检测只扫描本机回环 `127.0.0.1` 的 `3000 / 3001 / 5700 / 6700` 端口，容器场景探不到其他容器或宿主机，请手动填写地址。
+- 多平台专用探活依赖 AstrBot 适配器当前暴露的属性与客户端方法（如 Discord `client.is_ready()`、飞书 `client._conn`、钉钉 `client_.websocket`）；若后续 AstrBot 升级改动这些内部接口，对应平台会探活失败并在 `/wd_probe` 原因中给出具体报错，可临时用消息心跳兜底或等待插件适配。
 - `http_token` 以明文形式保存在 AstrBot 插件配置文件中（与 `http_status_url` 同处），请保护配置文件访问权限。
 - 模型余额依赖各厂商公开接口：未内置的厂商需在 `balance_custom` 配置余额 URL 与金额路径；余额是账户金额而非 token 数量，查询失败会在卡片与命令中显示原因，不影响 QQ 监控。
 - Token 用量依赖 AstrBot v4.30+ 的 `chat_usage` 账本（`chat_request_stats` + 历史 `provider_stats`）；总 tokens 含缓存输入（与 AstrBot 自带统计一致），仅统计 token 数量、不估算费用；会话来源直接显示 umo（过长截断）。

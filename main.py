@@ -227,10 +227,25 @@ class QQWatchdogPlugin(
     async def on_any_message(self, event: AstrMessageEvent) -> None:
         """记录最近消息时间（心跳兜底）与关注群消息时间。不打断消息处理（无 yield）。"""
         try:
-            if event.get_platform_id() == self._resolve_platform_id():
-                self.probe.note_message()
+            pid = str(event.get_platform_id() or "")
         except Exception:  # noqa: BLE001
-            pass
+            pid = ""
+        if pid:
+            # 多目标：消息按所属平台实例分别记到对应探活器（非 OneBot 平台主要靠它兜底）。
+            for target in getattr(self, "_targets", []):
+                probe_obj = (
+                    self.probe
+                    if target == self._primary_target
+                    else self._extra_probes.get(target)
+                )
+                note = getattr(probe_obj, "note_message", None)
+                if not callable(note):
+                    continue
+                try:
+                    if pid == self._resolve_platform_id(target):
+                        note()
+                except Exception:  # noqa: BLE001 - 单个目标异常不影响其它目标
+                    continue
         try:
             get_group_id = getattr(event, "get_group_id", None)
             gid = str(get_group_id() if callable(get_group_id) else "") or ""

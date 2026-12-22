@@ -172,11 +172,11 @@
     },
     "watch_target": {
       "description": "Monitored adapter (type or instance ID)",
-      "hint": "Default aiocqhttp (OneBot v11). Enter an adapter type (first instance of that type) or an instance ID from the WebUI bots page; a wrong value causes false offline alerts. Use /wd_probe to verify."
+      "hint": "Default aiocqhttp (OneBot v11). Dedicated probes: telegram / discord / slack / satori / kook / lark / dingtalk / misskey; other adapters fall back to message heartbeat. Enter an adapter type (first instance of that type) or an instance ID from the WebUI bots page; a wrong value causes false offline alerts. Use /wd_probe to verify."
     },
     "watch_targets": {
       "description": "Multi-target watch list (optional)",
-      "hint": "Add multiple instance IDs or adapter type names (one per item); each target gets its own state machine, alerts and stats. Leave empty to watch only watch_target above."
+      "hint": "Add multiple instance IDs or adapter type names (one per item); each target gets its own state machine, alerts and stats. Supports OneBot plus telegram / discord / slack / satori / kook / lark / dingtalk / misskey. Leave empty to watch only watch_target above."
     },
     "service_targets": {
       "description": "Generic service health targets (optional)",

@@ -20,6 +20,10 @@ from typing import Any
 
 import httpx
 
+from .platform_health import SUPPORTED_ADAPTERS
+from .platform_health import adapter_type_of
+from .platform_health import check_adapter_health
+
 DEFAULT_TIMEOUT = 3.0
 
 
@@ -261,6 +265,8 @@ class PlatformProbe:
         self.group_idle_timeout = max(0.0, float(group_idle_timeout or 0.0))
         self.group_last_msg = group_last_msg if group_last_msg is not None else {}
         self.last_message_ts = 0.0
+        # 最近一次实例探活识别到的适配器类型（用于区分 OneBot / 其它平台）。
+        self._last_adapter = ""
 
     def note_message(self) -> None:
         """由消息事件处理器调用，记录被监控端最近活跃时间（心跳兜底）。"""
@@ -292,8 +298,10 @@ class PlatformProbe:
         except Exception as exc:  # noqa: BLE001 - 内部接口不稳定，任何异常都降级
             last_reason = f"instance probe error: {type(exc).__name__}: {exc}"
 
-        # 方式 2：协议端 HTTP /get_status。
-        if self.http_status_url:
+        # 方式 2：协议端 HTTP /get_status（仅 OneBot 语义适配器）。
+        # 非 OneBot 平台（telegram / discord 等）的 http_status_url 不适用，
+        # 实例探活失败后直接进入心跳兜底。
+        if self.http_status_url and self._last_adapter not in SUPPORTED_ADAPTERS:
             try:
                 result = await asyncio.wait_for(
                     self._probe_http(), timeout=self.timeout
@@ -407,7 +415,11 @@ class PlatformProbe:
         """基础探活成功后，追加账号登录态 / 群活跃度检查。"""
         if not result.ok:
             return result
-        if self.check_login_info and self.http_status_url:
+        if (
+            self.check_login_info
+            and self.http_status_url
+            and self._last_adapter not in SUPPORTED_ADAPTERS
+        ):
             try:
                 check = await asyncio.wait_for(
                     self._check_login_info(), timeout=self.timeout
@@ -433,7 +445,12 @@ class PlatformProbe:
         return result
 
     async def _probe_instance(self) -> ProbeResult:
-        """方式 1：通过平台实例客户端调用 get_status。"""
+        """方式 1：通过平台实例探活。
+
+        先按适配器类型（``meta().name``）分派专用检测器（Telegram / Discord /
+        Slack / Satori / KOOK / 飞书 / 钉钉 / Misskey）；OneBot 或未识别类型的
+        适配器继续沿用 ``get_client().call_action("get_status")``。
+        """
         platform = self.context.get_platform_inst(self.platform_id)
         if platform is None:
             return ProbeResult(
@@ -441,6 +458,24 @@ class PlatformProbe:
                 method="instance",
                 reason=f"platform instance '{self.platform_id}' not found",
             )
+
+        self._last_adapter = adapter_type_of(platform)
+        if self._last_adapter in SUPPORTED_ADAPTERS:
+            health = await check_adapter_health(
+                platform, self._last_adapter, self.timeout
+            )
+            if health is not None:
+                return ProbeResult(
+                    ok=health.online,
+                    method="instance",
+                    reason="" if health.online else health.reason,
+                    detail={
+                        "adapter": self._last_adapter,
+                        "user_id": health.user_id,
+                        "nickname": health.nickname,
+                        "reason": health.reason,
+                    },
+                )
 
         get_client = getattr(platform, "get_client", None)
         if not callable(get_client):
