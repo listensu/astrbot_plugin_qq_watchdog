@@ -792,7 +792,7 @@
         "enabled", "watch_target", "watch_targets", "service_targets",
         "probe_interval", "offline_threshold", "online_threshold",
         "alert_cooldown", "repeat_alert_interval", "undelivered_retry_interval",
-        "heartbeat_timeout", "probe_timeout", "http_status_url",
+        "heartbeat_timeout", "probe_timeout", "http_status_url", "http_token",
         "connectivity_check_enable", "connectivity_check_urls", "connectivity_timeout",
         "check_login_info", "watch_groups", "group_idle_timeout", "check_group_events"
       ]
@@ -1599,7 +1599,10 @@
     btn.textContent = "检测中…";
     if (box) { box.hidden = true; box.textContent = ""; }
     try {
-      const res = await bridge.apiPost("dashboard", { action: "detect_http" });
+      const res = await bridge.apiPost("dashboard", {
+        action: "detect_http",
+        token: settingsState.config.http_token || ""
+      });
       if (!res || !res.ok) throw new Error((res && res.error) || "接口返回异常");
       const candidates = Array.isArray(res.candidates) ? res.candidates : [];
       const found = candidates.filter((item) => item && item.ok);

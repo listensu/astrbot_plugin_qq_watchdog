@@ -232,7 +232,11 @@
     },
     "http_status_url": {
       "description": "Adapter HTTP /get_status URL",
-      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only. Use Auto-detect on the dashboard Settings tab to scan local ports 3000/3001/5700/6700."
+      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only. Use Auto-detect on the dashboard Settings tab to scan local ports 3000/3001/5700/6700. For container/remote deployments do not use 127.0.0.1; use the adapter container name or host address together with the Token below."
+    },
+    "http_token": {
+      "description": "Adapter HTTP API Token",
+      "hint": "Optional. Set when the adapter HTTP server has a Token; sent as Authorization: Bearer. A wrong Token returns 403 and fails the probe. Leave empty when listening on 127.0.0.1 without a Token; container/remote deployments usually require a Token (NapCat forces Host back to 127.0.0.1 when Token is empty)."
     },
     "check_login_info": {
       "description": "Verify account login via get_login_info",

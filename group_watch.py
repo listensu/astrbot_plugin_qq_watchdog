@@ -17,6 +17,8 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from .probe import _auth_headers
+
 FetchFn = Callable[[str, dict[str, Any] | None], Awaitable[Any]]
 
 
@@ -31,10 +33,12 @@ class GroupEventWatcher:
         timeout: float = 5.0,
         fetch: FetchFn | None = None,
         check_mute: bool = True,
+        token: str = "",
     ) -> None:
         self.base_url = (base_url or "").strip()
         self.watch_groups = [str(g).strip() for g in watch_groups if str(g).strip()]
         self.timeout = max(0.1, float(timeout))
+        self.token = str(token or "").strip()
         self.fetch: FetchFn = fetch or self._default_fetch
         self.check_mute = bool(check_mute)
         # None 表示尚未建立基线（首次巡检只记录，不告警）
@@ -49,9 +53,19 @@ class GroupEventWatcher:
         return url.rstrip("/") + "/" + action
 
     async def _default_fetch(self, action: str, params: dict[str, Any] | None) -> Any:
+        headers = _auth_headers(self.token)
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(self._api_url(action), params=params or None)
+            if headers:
+                resp = await client.get(
+                    self._api_url(action), params=params or None, headers=headers
+                )
+            else:
+                resp = await client.get(self._api_url(action), params=params or None)
         if resp.status_code != 200:
+            if resp.status_code in (401, 403):
+                raise RuntimeError(
+                    f"{action} HTTP {resp.status_code}（Token 校验失败，请核对 http_token）"
+                )
             raise RuntimeError(f"{action} HTTP {resp.status_code}")
         data = resp.json()
         if isinstance(data, dict):

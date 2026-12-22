@@ -5,6 +5,59 @@
 
 版本号规则：大更新升 MAJOR，新功能/小更新升 MINOR，修复/文档/打包升 PATCH。
 
+## v1.4.5 — 2026-12-22
+
+> 面向容器 / 远程部署的协议端 HTTP 鉴权支持。
+
+### 新增
+
+- **OneBot HTTP Token 鉴权**：新增配置项 `http_token`（默认留空）。填写后，探活 `/get_status`、`get_login_info` 登录态复核、`get_group_list` / `get_group_member_info` 群事件检测，以及看板「自动检测」全部自动携带 `Authorization: Bearer <token>`；兼容直接粘贴带 `Bearer ` 前缀的值。
+- **Token 错误提示**：HTTP 401 / 403 时，探活原因与自动检测结果会明确提示「Token 校验失败，请核对 http_token」。
+
+### 改进
+
+- **容器 / Docker 部署说明**：README 与发布说明补充容器场景地址写法（同 Docker 网络用 `http://<协议端容器名>:3000/get_status`，宿主机用 `http://host.docker.internal:3000/get_status`），并说明 NapCat 未设 Token 时会强制把 Host 限制为 `127.0.0.1`，跨容器部署必须同时设置协议端 Token 与看板 `http_token`。
+- **设置页**：监控与探活分组新增 `http_token`；自动检测会携带当前填写（未保存也可）的 Token。
+- **配置提示**：`http_status_url`、`http_token` 的说明文字补充容器部署与 Token 约束。
+
+### 修复
+
+- 保存设置后群事件巡检器未重建、继续使用旧地址 / 旧 Token / 旧群号的问题；现在保存即按最新配置重建。
+
+### 升级说明
+
+- 从 1.4.0 直接覆盖安装即可，已有配置与统计数据保留；`http_token` 默认留空，行为不变。本机仅监听 `127.0.0.1` 且未启用鉴权时无需填写；跨容器或远程部署需在协议端与看板配置相同 Token。
+
+### 下载与安装
+
+- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，28 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
+- **依赖**：`httpx`、`aiosmtplib`（启用邮件渠道需安装 `aiosmtplib`）。
+- 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
+
+### 协议端 HTTP 服务（容器部署要点）
+
+| 配置项 | 同机 / 共享网络 | 跨容器 / 远程 |
+| --- | --- | --- |
+| NapCat HTTP Host | `127.0.0.1` | `0.0.0.0`（配合防火墙限制来源） |
+| NapCat HTTP Token | 可留空 | **必须填写随机 Token** |
+| 看板 `http_status_url` | `http://127.0.0.1:3000/get_status` | `http://<协议端容器名>:3000/get_status` 或 `http://host.docker.internal:3000/get_status` |
+| 看板 `http_token` | 留空 | 与 NapCat Token 相同 |
+
+校验：在 AstrBot 容器内请求 `http://<地址>:3000/get_status` 返回 `{"status":"ok","retcode":0,"data":{"online":true,"good":true}}`；再执行 `/wd_probe` 与 `/wd_check`。
+
+### 校验和
+
+```powershell
+Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
+```
+
+SHA-256：`eaac46f0f840fdb4bb7bbfccce49b54deb7b17e3c42ec23abb5e33c7ff91fb78`（159147 字节 / 28 文件）
+
+### 已知问题
+
+- 自动检测只扫描本机回环 `127.0.0.1` 的 `3000 / 3001 / 5700 / 6700` 端口，容器场景探不到其他容器或宿主机，请手动填写地址。
+- `http_token` 以明文形式保存在 AstrBot 插件配置文件中（与 `http_status_url` 同处），请保护配置文件访问权限。
+
 ## v1.4.0 — 2026-12-21
 
 **看门狗重大更新，看门狗一定得要可以看门。**

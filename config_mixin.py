@@ -422,6 +422,7 @@ class ConfigMixin:
             context=self.context,
             platform_id=self._resolve_platform_id(target),
             http_status_url=str(self._cfg("http_status_url", "")),
+            http_token=str(self._cfg("http_token", "") or ""),
             heartbeat_timeout=_safe_int(self._cfg("heartbeat_timeout", 120), 120),
             timeout=float(self._cfg("probe_timeout", 3) or 3),
             check_login_info=bool(self._cfg("check_login_info", False)),

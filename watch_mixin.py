@@ -688,7 +688,10 @@ class WatchMixin:
             return None
         if self._group_watcher is None:
             self._group_watcher = GroupEventWatcher(
-                base, groups, timeout=float(self._cfg("probe_timeout", 3) or 3)
+                base,
+                groups,
+                timeout=float(self._cfg("probe_timeout", 3) or 3),
+                token=str(self._cfg("http_token", "") or ""),
             )
         return self._group_watcher
 

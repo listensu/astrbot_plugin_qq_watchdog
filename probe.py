@@ -23,6 +23,17 @@ import httpx
 DEFAULT_TIMEOUT = 3.0
 
 
+def _auth_headers(token: str = "") -> dict[str, str]:
+    """把 http_token 配置转为 OneBot HTTP 鉴权头；留空返回空字典。
+
+    兼容用户直接粘贴带 ``Bearer`` 前缀的 Token，避免出现双重前缀。
+    """
+    raw = str(token or "").strip()
+    if raw.lower().startswith("bearer "):
+        raw = raw[7:].strip()
+    return {"Authorization": f"Bearer {raw}"} if raw else {}
+
+
 @dataclass
 class ProbeResult:
     """单次探活结果。"""
@@ -122,7 +133,9 @@ def _parse_ports(raw: Any) -> list[int]:
     return ports or list(DEFAULT_ONEBOT_HTTP_PORTS)
 
 
-async def _probe_onebot_http(port: int, url: str, timeout: float) -> dict[str, Any]:
+async def _probe_onebot_http(
+    port: int, url: str, timeout: float, token: str = ""
+) -> dict[str, Any]:
     """探测单个候选端口的 ``/get_status`` 是否为 OneBot HTTP API。"""
     started = time.monotonic()
     entry: dict[str, Any] = {
@@ -134,12 +147,23 @@ async def _probe_onebot_http(port: int, url: str, timeout: float) -> dict[str, A
         "reason": "",
         "latency_ms": 0.0,
     }
+    headers = _auth_headers(token)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await asyncio.wait_for(client.get(url), timeout=timeout)
+            if headers:
+                resp = await asyncio.wait_for(
+                    client.get(url, headers=headers), timeout=timeout
+                )
+            else:
+                resp = await asyncio.wait_for(client.get(url), timeout=timeout)
         entry["latency_ms"] = round((time.monotonic() - started) * 1000.0, 1)
         if resp.status_code != 200:
-            entry["reason"] = f"HTTP {resp.status_code}"
+            if resp.status_code in (401, 403):
+                entry["reason"] = (
+                    f"HTTP {resp.status_code}（协议端启用了 Token 鉴权，请核对 http_token）"
+                )
+            else:
+                entry["reason"] = f"HTTP {resp.status_code}"
             return entry
         try:
             data = resp.json()
@@ -174,12 +198,14 @@ async def detect_onebot_http_api(
     host: str = "127.0.0.1",
     ports: Any = None,
     timeout: float = 0.8,
+    token: str = "",
 ) -> list[dict[str, Any]]:
     """并发探测本机常见端口上的 OneBot v11 HTTP API（看板「自动检测」）。
 
     对每个候选端口请求 ``/get_status``：HTTP 200 且返回 OneBot 风格 JSON
     （含 retcode / status / good / online / data 之一）即视为可用候选。
     结果保持候选端口顺序（默认 3000 / 3001 / 5700 / 6700），单个端口失败不影响其他端口。
+    ``token`` 非空时以 ``Authorization: Bearer`` 请求头携带（协议端启用鉴权时）。
     """
     host = (host or "127.0.0.1").strip() or "127.0.0.1"
     timeout = max(0.2, min(float(timeout or 0.8), 5.0))
@@ -188,7 +214,7 @@ async def detect_onebot_http_api(
     ]
     return list(
         await asyncio.gather(
-            *(_probe_onebot_http(port, url, timeout) for port, url in targets)
+            *(_probe_onebot_http(port, url, timeout, token) for port, url in targets)
         )
     )
 
@@ -200,6 +226,7 @@ class PlatformProbe:
         context: AstrBot Context（提供 get_platform_inst）。
         platform_id: 被监控平台实例 ID，如 'aiocqhttp'。
         http_status_url: 协议端 HTTP /get_status 完整 URL；为空则跳过方式 2。
+        http_token: 协议端 HTTP API Token；非空时以 Authorization: Bearer 携带。
         heartbeat_timeout: 心跳超时秒数；>0 启用方式 3。
         timeout: 单次网络调用超时上限秒数。
         check_login_info: 为 True 时，在基础探活成功后追加 OneBot get_login_info 复核登录态。
@@ -213,6 +240,7 @@ class PlatformProbe:
         context: Any,
         platform_id: str = "aiocqhttp",
         http_status_url: str = "",
+        http_token: str = "",
         heartbeat_timeout: int = 120,
         timeout: float = DEFAULT_TIMEOUT,
         check_login_info: bool = False,
@@ -223,6 +251,7 @@ class PlatformProbe:
         self.context = context
         self.platform_id = platform_id
         self.http_status_url = (http_status_url or "").strip()
+        self.http_token = str(http_token or "").strip()
         self.heartbeat_timeout = max(0, int(heartbeat_timeout))
         self.timeout = max(0.1, float(timeout))
         self.check_login_info = bool(check_login_info)
@@ -310,9 +339,17 @@ class PlatformProbe:
 
     async def _fetch_json(self, url: str) -> dict:
         """GET 一个 OneBot HTTP API 并返回 JSON 字典（独立方法便于单测打桩）。"""
+        headers = _auth_headers(self.http_token)
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(url)
+            if headers:
+                resp = await client.get(url, headers=headers)
+            else:
+                resp = await client.get(url)
         if resp.status_code != 200:
+            if resp.status_code in (401, 403):
+                raise RuntimeError(
+                    f"HTTP {resp.status_code}（Token 校验失败，请核对 http_token）"
+                )
             raise RuntimeError(f"HTTP {resp.status_code}")
         data = resp.json()
         if not isinstance(data, dict):
@@ -442,9 +479,22 @@ class PlatformProbe:
 
     async def _probe_http(self) -> ProbeResult:
         """方式 2：HTTP GET /get_status（OneBot v11 协议端）。"""
+        headers = _auth_headers(self.http_token)
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(self.http_status_url)
+            if headers:
+                resp = await client.get(self.http_status_url, headers=headers)
+            else:
+                resp = await client.get(self.http_status_url)
         if resp.status_code != 200:
+            if resp.status_code in (401, 403):
+                return ProbeResult(
+                    ok=False,
+                    method="http",
+                    reason=(
+                        f"/get_status HTTP {resp.status_code}"
+                        "（Token 校验失败，请核对 http_token）"
+                    ),
+                )
             return ProbeResult(
                 ok=False,
                 method="http",

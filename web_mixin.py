@@ -283,6 +283,8 @@ class WebMixin:
             self._extra_sms[extra_target] = extra_sm
         self._last_resolved_platform = {}
         self._init_probe()
+        # 配置（地址 / Token / 群号）可能变化，群事件巡检器下次按新配置重建。
+        self._group_watcher = None
 
     async def _web_metrics(self):
         """Prometheus 文本指标端点（text/plain）。"""
@@ -415,8 +417,11 @@ class WebMixin:
                 "dashboard": self._dashboard_payload(),
             }
         if action == "detect_http":
+            token = str(
+                payload.get("token") or self._cfg("http_token", "") or ""
+            ).strip()
             try:
-                candidates = await detect_onebot_http_api()
+                candidates = await detect_onebot_http_api(token=token)
             except Exception as exc:  # noqa: BLE001 - 检测失败返回错误给前端
                 return {
                     "ok": False,
