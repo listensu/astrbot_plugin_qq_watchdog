@@ -282,6 +282,9 @@
   .sys-head { margin-bottom: 12px; }
   .sys-head h2 .panel-sub { font-weight: 450; }
   .sys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .sys-grid-server { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 980px) { .sys-grid-server { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .sys-grid-server { grid-template-columns: minmax(0, 1fr); } }
   .sys-card {
     background: rgba(9, 14, 26, 0.36); border: 1px solid rgba(148, 163, 184, 0.1);
     border-radius: 13px; padding: 11px 13px 12px; min-width: 0;
@@ -1000,29 +1003,63 @@
     }
 
     const cards = [];
+    const cores = Math.max(1, Number(cpu.count) || 1);
     // CPU
     const cpuPct = Number(cpu.percent || 0);
-    const cpuMeta = Array.isArray(cpu.load_avg) && cpu.load_avg.length >= 3
-      ? "负载均值 1/5/15m：<b>" + cpu.load_avg.slice(0, 3).map((x) => Number(x).toFixed(2)).join(" / ") + "</b>"
-      : "";
     cards.push(sysCard(
       "CPU 使用率",
       (Number(cpu.count) || 0) + " 核",
       '<div class="sys-main"><span class="sys-value">' + cpuPct.toFixed(1) + '%</span></div>' + sysBar(cpuPct),
-      cpuMeta
+      ""
     ));
+    // Load average（Linux / macOS；进度条按「每核负载」折算）
+    const load = Array.isArray(cpu.load_avg) && cpu.load_avg.length >= 3
+      ? cpu.load_avg.slice(0, 3).map((x) => Number(x))
+      : null;
+    if (load && load.every((x) => Number.isFinite(x))) {
+      const perCore = load[0] / cores;
+      cards.push(sysCard(
+        "系统负载",
+        cores + " 核",
+        '<div class="sys-main"><span class="sys-value">' + load[0].toFixed(2) +
+          '</span><span class="sys-unit">1 分钟</span></div>' + sysBar(perCore * 100),
+        "1 / 5 / 15 分钟 <b>" + load.map((x) => x.toFixed(2)).join(" / ") +
+          "</b> · 每核 <b>" + perCore.toFixed(2) + "</b>"
+      ));
+    } else {
+      cards.push(sysCard(
+        "系统负载",
+        "",
+        '<div class="sys-kv"><span>仅 Linux / macOS 提供</span></div>',
+        ""
+      ));
+    }
     // Memory
     const memPct = Number(mem.percent || 0);
-    let memMeta = "已用 <b>" + fmtBytes(mem.used_bytes) + "</b> / 共 <b>" + fmtBytes(mem.total_bytes) + "</b>";
-    if (Number(mem.swap_total_bytes) > 0) {
-      memMeta += " · Swap " + fmtBytes(mem.swap_used_bytes) + " / " + fmtBytes(mem.swap_total_bytes);
-    }
     cards.push(sysCard(
       "内存",
       "已用",
       '<div class="sys-main"><span class="sys-value">' + memPct.toFixed(1) + '%</span></div>' + sysBar(memPct),
-      memMeta
+      "已用 <b>" + fmtBytes(mem.used_bytes) + "</b> / 共 <b>" + fmtBytes(mem.total_bytes) + "</b>"
     ));
+    // Swap
+    const swapTotal = Number(mem.swap_total_bytes || 0);
+    if (swapTotal > 0) {
+      const swapPct = Number(mem.swap_percent || 0);
+      cards.push(sysCard(
+        "交换分区",
+        "Swap",
+        '<div class="sys-main"><span class="sys-value">' + swapPct.toFixed(1) + '%</span></div>' + sysBar(swapPct),
+        "已用 <b>" + fmtBytes(mem.swap_used_bytes) + "</b> / 共 <b>" + fmtBytes(swapTotal) + "</b>"
+      ));
+    } else {
+      cards.push(sysCard(
+        "交换分区",
+        "Swap",
+        '<div class="sys-kv"><span>未启用 Swap</span></div>',
+        ""
+      ));
+    }
     // Disk
     if (disk) {
       const diskPct = Number(disk.percent || 0);
@@ -1068,7 +1105,7 @@
       '<div class="sys-kv"><span>已开机 <b>' + fmtDuration(host.uptime_seconds) + "</b></span></div>",
       esc([host.platform, host.python ? "Python " + host.python : ""].filter(Boolean).join(" · "))
     ));
-    box.innerHTML = '<div class="sys-grid">' + cards.join("") + "</div>";
+    box.innerHTML = '<div class="sys-grid sys-grid-server">' + cards.join("") + "</div>";
   }
 
   function trendClock(ts) {

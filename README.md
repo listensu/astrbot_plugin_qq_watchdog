@@ -17,7 +17,7 @@
 - **告警体验**：冷却与静默时段、计划维护窗口（`maintenance_windows`，窗口内暂停全部告警含紧急）、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要与每周周报（`weekly_summary_*`）、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
 - **运维工具**：`/wd_sys` `/wd_usage` `/wd_balance` `/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
-- **服务器状态**：状态看板顶部展示主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；Linux/macOS 额外显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。聊天里可发 `/wd_sys`（`/看门狗系统`）随时查看主机 CPU / 内存 / 磁盘、AstrBot 进程占用、网络速率与插件数据目录大小。
+- **服务器状态**：状态看板顶部以 4 列卡片（共 8 张，窄屏自动降为 2 列 / 1 列）展示主机 CPU 使用率、系统负载（1 / 5 / 15 分钟，进度条按每核负载折算）、内存、交换分区（Swap）、磁盘（数据分区）使用率与进度条，以及 AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；负载均值仅 Linux / macOS 提供（Windows 显示「仅 Linux / macOS 提供」）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。聊天里可发 `/wd_sys`（`/看门狗系统`）随时查看主机 CPU / 内存 / 磁盘、AstrBot 进程占用、网络速率与插件数据目录大小。
 - **运行趋势**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一个点，保留最近 240 点）与近 7 天可用率柱状图。
 - **模型余额**：读取 AstrBot 已配置的对话模型提供商并查询账户余额——内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter（按预设名或 API 域名自动识别）；其他厂商用 `balance_custom` 自定义 `名称=URL[|金额路径[|币种[|Token]]]`，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮，聊天可发 `/wd_balance`；`balance_alert_threshold` 可在余额不足时经现有渠道告警。
 - **Token 用量与定时推送**：读取 AstrBot 的模型请求账本（`chat_usage`：`chat_request_stats` 与历史 `provider_stats`），看板新增「Token 用量」面板与「刷新用量」按钮，展示今日 / 昨日 / 近 7 天的总 tokens、调用次数、未缓存 / 缓存输入与输出，以及按模型 / 会话 / 插件的明细；聊天发 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）。可设每日 / 每周定时推送（默认关闭），把昨日 + 近 7 天汇总与模型 Top 3 经现有告警渠道发送。
@@ -328,6 +328,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 - **容器 / Docker 部署教程**：新增独立的「容器 / Docker 部署教程」小节——确认两个容器在同一 Docker 网络、NapCat HTTP 服务设 `0.0.0.0` + Token、看板填 `http://<容器名>:3000/get_status` 与 `http_token`、在 AstrBot 容器内运行验证命令，并附常见报错排错表与不同部署形态速查。
 - **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器；新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）与「Token 用量」分组（统计开关、每日 / 每周推送开关与时间）。`/wd_check` 会校验 `balance_custom` 格式与用量推送时间格式。
 - **模板占位符说明**：设置页各告警模板与 Webhook 模板的提示逐项写明占位符含义（如 `{event}`=事件类型、`{target}`=被监控端名称、`{cause}`=断网归因、`$title`=告警标题、`$timestamp`=Unix 秒时间戳），中英文提示同步。
+- **服务器状态卡片**：看板「服务器状态」从 6 张扩为 8 张（新增「系统负载」「交换分区」独立卡片，负载均值与 Swap 不再挤在 CPU / 内存卡片里），固定 4 列两排对称，窄屏自动降为 2 列 / 1 列。
 
 ### 修复
 
