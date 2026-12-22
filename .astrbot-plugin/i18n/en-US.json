@@ -87,13 +87,74 @@
       "description": "  └ Session UMO (optional)",
       "hint": "Leave empty to use the session bound by /wd_bind."
     },
+    "wecom_enable": {
+      "description": "4. WeCom channel: enable",
+      "hint": "WeCom group bot: add a group bot in a WeCom group and paste its webhook URL below. Can be enabled alongside other channels."
+    },
+    "wecom_url": {
+      "description": "  └ WeCom webhook URL",
+      "hint": "Full group bot webhook URL (including the key parameter)."
+    },
+    "dingtalk_enable": {
+      "description": "5. DingTalk channel: enable",
+      "hint": "DingTalk custom bot: paste its webhook URL below; if signing is selected, also fill in the secret."
+    },
+    "dingtalk_url": {
+      "description": "  └ DingTalk webhook URL",
+      "hint": "Full group bot webhook URL (including the access_token parameter)."
+    },
+    "dingtalk_secret": {
+      "description": "  └ Signing secret (optional)",
+      "hint": "SEC-prefixed secret when signing is enabled; timestamp and sign are appended automatically."
+    },
+    "bark_enable": {
+      "description": "6. Bark channel: enable",
+      "hint": "Bark (iOS push): enter the device key shown in the Bark app to push to iPhone / iPad."
+    },
+    "bark_server": {
+      "description": "  └ Bark server URL",
+      "hint": "Bark server address; replace with a self-hosted server or proxy if needed. Keep the default normally."
+    },
+    "bark_key": {
+      "description": "  └ Device key",
+      "hint": "Push key shown on the Bark app home screen; sent in the request body and never logged."
+    },
+    "serverchan_enable": {
+      "description": "7. ServerChan channel: enable",
+      "hint": "ServerChan: supports Turbo (SCT...) and ServerChan 3 (sctp...) SendKeys with automatic endpoint matching."
+    },
+    "serverchan_sendkey": {
+      "description": "  └ ServerChan SendKey",
+      "hint": "SendKey copied from the ServerChan console; sctp keys detect the uid automatically."
+    },
+    "telegram_enable": {
+      "description": "8. Telegram channel: enable",
+      "hint": "Telegram Bot: create a bot via @BotFather for the token, then fill in the target chat ID."
+    },
+    "telegram_bot_token": {
+      "description": "  └ Bot token",
+      "hint": "Bot token from @BotFather; stored only in config and request URLs, never logged."
+    },
+    "telegram_chat_id": {
+      "description": "  └ Chat ID",
+      "hint": "Target chat ID (user, group or channel); send a message to @userinfobot to look it up."
+    },
+    "telegram_api_base": {
+      "description": "  └ Bot API base (optional)",
+      "hint": "Use a reverse proxy URL (e.g. https://tg.example.com) on servers without Telegram access; keep the default normally."
+    },
     "channel_order": {
       "description": "Channel priority (failover order)",
-      "hint": "With sequential mode, channels are tried top-down and stop at the first success. Recommended: platform (chat session / official bot) first, email as fallback.",
+      "hint": "With sequential mode, channels are tried top-down and stop at the first success. Recommended: platform (chat session / official bot) first, email as fallback; additional channels (wecom/dingtalk/bark/serverchan/telegram) can be added as needed.",
       "labels": [
         "Email",
         "Webhook",
-        "Chat session"
+        "Chat session",
+        "WeCom",
+        "DingTalk",
+        "Bark",
+        "ServerChan",
+        "Telegram"
       ]
     },
     "dispatch_mode": {
@@ -118,11 +179,16 @@
     },
     "escalate_channels": {
       "description": "Escalation channels",
-      "hint": "Channels used for escalation notices; leave empty to use all enabled channels.",
+      "hint": "Channels used for escalation alerts; empty = all enabled channels.",
       "labels": [
         "Email",
         "Webhook",
-        "Chat session"
+        "Chat session",
+        "WeCom",
+        "DingTalk",
+        "Bark",
+        "ServerChan",
+        "Telegram"
       ]
     },
     "escalate_stages": {

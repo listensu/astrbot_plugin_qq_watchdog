@@ -7,9 +7,14 @@ from .dispatcher import dispatch
 from .i18n import format_duration
 from .i18n import t
 from .notifiers import BaseNotifier
+from .notifiers import BarkNotifier
+from .notifiers import DingTalkNotifier
 from .notifiers import EmailNotifier
 from .notifiers import PlatformNotifier
+from .notifiers import ServerChanNotifier
+from .notifiers import TelegramNotifier
 from .notifiers import WebhookNotifier
+from .notifiers import WeComNotifier
 from .state_machine import WatchStateMachine
 from .utils import _day_key
 from .utils import _now_text
@@ -343,6 +348,65 @@ class AlertMixin:
                         ),
                         sign=bool(
                             sub.get("webhook_sign_enable", sub.get("sign", False))
+                        ),
+                    )
+                )
+            elif name == "wecom":
+                url = str(sub.get("url", "")).strip()
+                if not url:
+                    self.logger.warning(
+                        "企业微信渠道已启用但未填 Webhook 地址，跳过发送"
+                    )
+                    continue
+                result.append(WeComNotifier(url=url))
+            elif name == "dingtalk":
+                url = str(sub.get("url", "")).strip()
+                if not url:
+                    self.logger.warning("钉钉渠道已启用但未填 Webhook 地址，跳过发送")
+                    continue
+                result.append(
+                    DingTalkNotifier(
+                        url=url,
+                        secret=str(sub.get("secret", "")),
+                    )
+                )
+            elif name == "bark":
+                key = str(sub.get("key", "")).strip()
+                if not key:
+                    self.logger.warning("Bark 渠道已启用但未填设备 Key，跳过发送")
+                    continue
+                result.append(
+                    BarkNotifier(
+                        key=key,
+                        server=str(sub.get("server", "") or "https://api.day.app"),
+                    )
+                )
+            elif name == "serverchan":
+                sendkey = str(sub.get("sendkey", "")).strip()
+                if not sendkey:
+                    self.logger.warning("Server酱渠道已启用但未填 SendKey，跳过发送")
+                    continue
+                result.append(ServerChanNotifier(sendkey=sendkey))
+            elif name == "telegram":
+                token = str(sub.get("token", "")).strip()
+                chat_id = str(sub.get("chat_id", "")).strip()
+                missing_tg = [
+                    label
+                    for label, val in (("Bot Token", token), ("Chat ID", chat_id))
+                    if not val
+                ]
+                if missing_tg:
+                    self.logger.warning(
+                        "Telegram 渠道已启用但缺少参数(%s)，跳过发送",
+                        "、".join(missing_tg),
+                    )
+                    continue
+                result.append(
+                    TelegramNotifier(
+                        bot_token=token,
+                        chat_id=chat_id,
+                        api_base=str(
+                            sub.get("api_base", "") or "https://api.telegram.org"
                         ),
                     )
                 )

@@ -12,8 +12,8 @@
 
 - **探活**：平台实例专用探活 → HTTP `/get_status` → 消息心跳自动降级；除 OneBot（`get_status`）外，内置 Telegram / Discord / Slack / Satori / KOOK / 飞书 / 钉钉 / Misskey 八种适配器专用检测器（调各平台客户端接口确认在线并取机器人账号），其它适配器自动回落 `get_status` 或消息心跳；可选账号登录态（`check_login_info`，OneBot）与群活跃度（`watch_groups`）检查；连续失败 3 次判掉线，连续成功 2 次判恢复。
 - **多目标**：`watch_targets` 可同时监控多个平台实例，各自独立状态机、告警与统计；`service_targets` 可顺带监控 HTTP / TCP 服务（`名称=http://...` 或 `名称=tcp://...`）。
-- **告警渠道**：平台会话（`qq_official` / `webchat`，推荐首选）、邮件（SMTP）、Webhook；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。
-- **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签；支持 `webhook_template` 自定义 JSON 请求体模板与 `webhook_sign_enable` HMAC-SHA256 签名（`X-Watchdog-Timestamp` / `X-Watchdog-Signature`）。
+- **告警渠道**：平台会话（`qq_official` / `webchat`，推荐首选）、邮件（SMTP）、Webhook，以及企业微信、钉钉、Bark、Server酱、Telegram 五个独立推送渠道；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。看板「通知渠道」面板显示各渠道启用 / 配置状态、熔断与最近测试结果，并支持单渠道一键测试。
+- **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签；支持 `webhook_template` 自定义 JSON 请求体模板与 `webhook_sign_enable` HMAC-SHA256 签名（`X-Watchdog-Timestamp` / `X-Watchdog-Signature`）。这五个常用推送渠道同时提供独立配置项（见下方「更多推送渠道」），不必再绕 Webhook 配置。
 - **告警体验**：冷却与静默时段、计划维护窗口（`maintenance_windows`，窗口内暂停全部告警含紧急）、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要与每周周报（`weekly_summary_*`）、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
 - **运维工具**：`/wd_sys` `/wd_usage` `/wd_balance` `/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
@@ -47,6 +47,11 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人；授权码获取见下文 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` / `webhook_type` | 关 / 空 | Webhook 开关、地址、签名密钥与预设类型 |
 | `webhook_template` / `webhook_sign_enable` | 空 / 关 | 自定义 JSON 模板（`$title` `$text` `$content` `$timestamp`）与 HMAC 签名头 |
+| `wecom_enable` / `wecom_url` | 关 / 空 | 企业微信群机器人 Webhook 地址（含 `key`） |
+| `dingtalk_enable` / `dingtalk_url` / `dingtalk_secret` | 关 / 空 / 空 | 钉钉自定义机器人 Webhook 与加签密钥（安全设置选加签时填写） |
+| `bark_enable` / `bark_server` / `bark_key` | 关 / `https://api.day.app` / 空 | Bark iOS 推送：服务器地址与 App 首页的设备 Key |
+| `serverchan_enable` / `serverchan_sendkey` | 关 / 空 | Server酱 SendKey（`SCT...` Turbo 或 `sctp...` Server酱³，自动匹配接口） |
+| `telegram_enable` / `telegram_bot_token` / `telegram_chat_id` / `telegram_api_base` | 关 / 空 / 空 / `https://api.telegram.org` | Telegram Bot Token、接收 Chat ID 与可选反向代理地址 |
 | `platform_enable` / `platform_channel` / `platform_umo` | 关 / `webchat` / 空 | 平台会话告警（推荐首选）；也可用 `/wd_bind <渠道>` 绑定当前会话 |
 | `repeat_alert_interval` / `flap_window` / `flap_hits` | 1800 / 300 / 3 | 持续离线每 30 分钟提醒一次；5 分钟窗口内掉线 3 次判抖动只发一条 |
 | `quiet_hours` / `quiet_weekdays` / `quiet_dates` | `23:00-07:00` / 空 / 空 | 静默时段及生效星期/日期；默认夜间静默，紧急告警仍送达（`quiet_urgent_exception`） |
@@ -87,6 +92,20 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 6. 发一条测试：`/wd_test email`。收到即配置成功；收不到先看「常见问题」里的 `SMTPSenderRefused`，再核对端口/SSL 与授权码是否过期。
 
 > 其他邮箱（163、Gmail 等）同理：在邮箱设置里开启 SMTP，获取**授权码/应用专用密码**后填入即可。授权码会由框架写入本地配置文件，请勿截图外传或提交到公开仓库。
+
+### 📲 更多推送渠道（企业微信 / 钉钉 / Bark / Server酱 / Telegram）
+
+在设置页「更多推送渠道」分组按需开启；这些渠道与邮件、Webhook、平台会话并列，可同时启用，也可加入 `channel_order` 参与降级、加入 `escalate_channels` 参与升级通知。每个渠道都可用 `/wd_test <渠道>` 或看板「通知渠道」面板的「测试」按钮单独验证。
+
+| 渠道 | 需要填写 | 获取方式 / 说明 |
+| --- | --- | --- |
+| 企业微信 | `wecom_url` | 企业微信群 → 添加群机器人 → 复制 Webhook 地址（含 `key`） |
+| 钉钉 | `dingtalk_url`，可选 `dingtalk_secret` | 钉钉群 → 添加自定义机器人 → 复制 Webhook；安全设置选「加签」时把 `SEC...` 密钥填到 `dingtalk_secret`，发送时自动追加 `timestamp` + `sign` |
+| Bark | `bark_key`，可选 `bark_server` | iPhone 安装 Bark App，复制首页的设备 Key；自建服务或代理可修改 `bark_server`，推送走 `<server>/push` |
+| Server酱 | `serverchan_sendkey` | [Server酱](https://sct.ftqq.com/) 后台复制 SendKey；`SCT...` 走 Turbo 接口，`sctp<uid>t...` 自动走 Server酱³ 接口 |
+| Telegram | `telegram_bot_token`、`telegram_chat_id`，可选 `telegram_api_base` | 向 [@BotFather](https://t.me/BotFather) 创建机器人获取 Token；向 @userinfobot 发消息查询 Chat ID；国内服务器可把 `telegram_api_base` 改为反向代理地址 |
+
+示例：`/wd_test wecom`、`/wd_test 钉钉`、`/wd_test bark`、`/wd_test serverchan`、`/wd_test telegram`。配置不完整时 `/wd_check` 与看板渠道面板会给出具体缺少的字段。
 
 ### 🔌 如何设置协议端 HTTP 服务（可选，推荐）
 
@@ -243,7 +262,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 | `/wd_usage yesterday` · `/词元用量 yesterday` | 昨日用量明细 |
 | `/wd_usage 7d`（默认）· `/词元用量 7d` | 前 7 个完整自然日的用量明细 |
 
-**定时推送**（默认关闭，走现有告警渠道——平台会话 / 邮件 / Webhook，由渠道配置决定）：
+**定时推送**（默认关闭，走现有告警渠道——平台会话 / 邮件 / Webhook / 企业微信 / 钉钉 / Bark / Server酱 / Telegram，由渠道配置决定）：
 
 - `usage_daily_enable` + `usage_daily_time`（默认 `09:00`）：每天到点后发一次「用量日报」，包含昨日汇总、近 7 天汇总与日均、按模型 Top 3；
 - `usage_weekly_enable` + `usage_weekly_weekday`（默认 `mon`）+ `usage_weekly_time`（默认 `09:00`）：每周指定星期到点后发一次「用量周报」，内容结构相同；
@@ -305,7 +324,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 265 passed
+python -m pytest tests/ -q          # 275 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
@@ -320,6 +339,8 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ### 新增
 
+- **更多通知渠道**：除邮件 / Webhook / 平台会话外，新增企业微信、钉钉、Bark、Server酱、Telegram 五个独立渠道（`wecom_*` / `dingtalk_*` / `bark_*` / `serverchan_*` / `telegram_*`），支持加入 `channel_order` 降级与 `escalate_channels` 升级、`/wd_test <渠道>` 单测与中文别名；钉钉自动加签、Server酱自动区分 Turbo / Server酱³ 接口。
+- **看板增强**：新增「通知渠道」面板，展示每个渠道的启用 / 配置状态、配置缺失提示、熔断状态与最近一次测试结果，并支持单渠道一键测试发送；设置页把渠道拆分为「告警渠道」与「更多推送渠道」两个分组。
 - **Token 用量与定时推送**：新增 `usage_enable` / `usage_daily_enable` / `usage_daily_time` / `usage_weekly_enable` / `usage_weekly_weekday` / `usage_weekly_time` 配置与 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）命令。读取 AstrBot 请求级用量账本（`chat_usage`：`chat_request_stats` + 历史 `provider_stats`），看板新增「Token 用量」面板（今日 / 昨日 / 近 7 天汇总 + 按模型 / 会话 / 插件明细 + 刷新按钮）；支持每日 / 每周定时推送（昨日 + 近 7 天汇总 + 模型 Top 3，经现有告警渠道发送；聊天与推送只列模型 Top 3，完整会话 / 插件明细仅看板展示）。
 - **模型余额查询**：新增 `balance_enable` / `balance_refresh_interval` / `balance_alert_threshold` / `balance_custom` 配置与 `/wd_balance`（`/看门狗余额`）命令。读取 AstrBot 已配置的对话模型提供商，内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter 余额适配器（按预设名或 API 域名自动识别），其他厂商可在 `balance_custom` 用 `名称=URL[|金额路径[|币种[|Token]]]` 自定义，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮；余额不高于阈值时经现有渠道告警。
 - **OneBot HTTP Token 鉴权**：新增配置项 `http_token`。协议端 HTTP 服务器启用 Token 后，探活 `/get_status`、`get_login_info` 登录态复核、`get_group_list` / `get_group_member_info` 群事件检测以及看板「自动检测」都会自动携带 `Authorization: Bearer <token>`（兼容直接粘贴带 `Bearer` 前缀的 Token）。Token 错误收到 403 时，错误原因会直接提示核对 `http_token`。

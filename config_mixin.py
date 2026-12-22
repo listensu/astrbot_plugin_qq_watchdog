@@ -111,6 +111,11 @@ class ConfigMixin:
             "email_enable",
             "webhook_enable",
             "platform_enable",
+            "wecom_enable",
+            "dingtalk_enable",
+            "bark_enable",
+            "serverchan_enable",
+            "telegram_enable",
             "email_smtp_host",
             "email_recipients",
         )
@@ -151,6 +156,36 @@ class ConfigMixin:
                 "template": str(self._cfg("webhook_template", "") or ""),
                 "sign": bool(self._cfg("webhook_sign_enable", False)),
             },
+            "wecom": {
+                "enable": bool(self._cfg("wecom_enable", False)),
+                "url": str(self._cfg("wecom_url", "")),
+            },
+            "dingtalk": {
+                "enable": bool(self._cfg("dingtalk_enable", False)),
+                "url": str(self._cfg("dingtalk_url", "")),
+                "secret": str(self._cfg("dingtalk_secret", "")),
+            },
+            "bark": {
+                "enable": bool(self._cfg("bark_enable", False)),
+                "server": str(
+                    self._cfg("bark_server", "https://api.day.app")
+                    or "https://api.day.app"
+                ),
+                "key": str(self._cfg("bark_key", "")),
+            },
+            "serverchan": {
+                "enable": bool(self._cfg("serverchan_enable", False)),
+                "sendkey": str(self._cfg("serverchan_sendkey", "")),
+            },
+            "telegram": {
+                "enable": bool(self._cfg("telegram_enable", False)),
+                "token": str(self._cfg("telegram_bot_token", "")),
+                "chat_id": str(self._cfg("telegram_chat_id", "")),
+                "api_base": str(
+                    self._cfg("telegram_api_base", "https://api.telegram.org")
+                    or "https://api.telegram.org"
+                ),
+            },
             platform_name: platform_sub,
             # 另一个平台渠道保持关闭，供 /wd_bind 等列举时使用。
             ("webchat" if platform_name == "qq_official" else "qq_official"): {
@@ -177,6 +212,24 @@ class ConfigMixin:
         hook = ch.get("webhook", {})
         if hook.get("enable") and not str(hook.get("url", "")).strip():
             problems.append("Webhook：未填地址")
+        wecom = ch.get("wecom", {})
+        if wecom.get("enable") and not str(wecom.get("url", "")).strip():
+            problems.append("企业微信：未填 Webhook 地址")
+        dingtalk = ch.get("dingtalk", {})
+        if dingtalk.get("enable") and not str(dingtalk.get("url", "")).strip():
+            problems.append("钉钉：未填 Webhook 地址")
+        bark = ch.get("bark", {})
+        if bark.get("enable") and not str(bark.get("key", "")).strip():
+            problems.append("Bark：未填设备 Key")
+        serverchan = ch.get("serverchan", {})
+        if serverchan.get("enable") and not str(serverchan.get("sendkey", "")).strip():
+            problems.append("Server酱：未填 SendKey")
+        telegram = ch.get("telegram", {})
+        if telegram.get("enable"):
+            if not str(telegram.get("token", "")).strip():
+                problems.append("Telegram：未填 Bot Token")
+            if not str(telegram.get("chat_id", "")).strip():
+                problems.append("Telegram：未填 Chat ID")
         return problems
 
     def _channels_health_text(self) -> str:

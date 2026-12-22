@@ -23,6 +23,34 @@ _UNDELIVERED_TTL = 24 * 3600
 STATS_DAY_RETENTION_DAYS = 60
 # 目标统计桶硬上限：超出后淘汰非活跃的最旧目标，防历史目标堆积。
 MAX_TARGET_BUCKETS = 64
+# 通知渠道目录（key, 展示名）；顺序用于看板展示、配置选项与帮助文案。
+CHANNEL_CATALOG: tuple[tuple[str, str], ...] = (
+    ("platform", "平台会话"),
+    ("email", "邮件"),
+    ("webhook", "Webhook"),
+    ("wecom", "企业微信"),
+    ("dingtalk", "钉钉"),
+    ("bark", "Bark"),
+    ("serverchan", "Server酱"),
+    ("telegram", "Telegram"),
+)
+# 命令与看板里的渠道别名（含中文名）。
+CHANNEL_ALIASES: dict[str, str] = {
+    "mail": "email",
+    "邮件": "email",
+    "平台": "platform",
+    "企业微信": "wecom",
+    "钉钉": "dingtalk",
+    "server酱": "serverchan",
+    "电报": "telegram",
+    "tg": "telegram",
+}
+
+
+def normalize_channel_name(channel: str) -> str:
+    """把命令/看板里的渠道名归一化为目录 key（未知值原样返回小写）。"""
+    raw = str(channel or "").strip().lower()
+    return CHANNEL_ALIASES.get(raw, raw)
 
 
 def md5_fingerprint(value: str) -> str:

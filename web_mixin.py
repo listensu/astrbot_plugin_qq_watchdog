@@ -6,13 +6,16 @@ import json
 import re
 import time
 from .dispatcher import ChannelBreaker
+from .dispatcher import dispatch
 from .probe import detect_onebot_http_api, parse_service_targets
 from .state_machine import WatchState
+from .utils import CHANNEL_CATALOG
 from .utils import PLUGIN_NAME
 from .utils import _day_key
 from .utils import _metrics_label
 from .utils import _safe_int
 from .utils import _sum_days
+from .utils import normalize_channel_name
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -423,6 +426,50 @@ class WebMixin:
             title, body = await self._render_alert("test")
             await self._send_rendered("test", title, body, "test")
             return {"ok": True, "action": action}
+        if action == "test_channel":
+            channel = normalize_channel_name(str(payload.get("channel", "") or ""))
+            known = {key for key, _label in CHANNEL_CATALOG}
+            if channel not in known:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": f"unknown channel: {channel}",
+                }
+            notifiers = self._build_notifiers(channel)
+            if not notifiers:
+                label = dict(CHANNEL_CATALOG).get(channel, channel)
+                related = [
+                    item
+                    for item in self._channels_config_warnings()
+                    if item.startswith(label + "：")
+                ]
+                hint = "；".join(related) if related else "该渠道未启用或配置不完整"
+                return {
+                    "ok": False,
+                    "action": action,
+                    "channel": channel,
+                    "error": hint,
+                }
+            title, body = await self._render_alert("test")
+            result = await dispatch(notifiers, title, body, mode="parallel", retries=0)
+            ok = result.ok
+            self._channel_test_results[channel] = {
+                "ts": time.time(),
+                "ok": ok,
+                "delivered": list(result.delivered),
+                "failed": list(result.failed),
+            }
+            return {
+                "ok": True,
+                "action": action,
+                "channel": channel,
+                "delivered": ok,
+                "result": {
+                    "delivered": list(result.delivered),
+                    "failed": list(result.failed),
+                    "skipped": list(result.skipped),
+                },
+            }
         if action == "refresh_balance":
             await self._refresh_balance(force=True)
             return {"ok": True, "action": action, "balance": self._balance_payload()}
@@ -690,6 +737,81 @@ class WebMixin:
             "maintenance": maintenance,
         }
 
+    def _channel_details(
+        self, built: list[Any] | None = None
+    ) -> tuple[list[dict[str, Any]], list[str]]:
+        """看板「通知渠道」面板数据：启用/配置状态、问题提示、熔断与最近测试。"""
+        try:
+            ch_cfg = self._channels_cfg()
+        except Exception:  # noqa: BLE001
+            ch_cfg = {}
+        if not isinstance(ch_cfg, dict):
+            ch_cfg = {}
+        if built is None:
+            try:
+                built = self._build_notifiers()
+            except Exception:  # noqa: BLE001
+                built = []
+        names = [str(getattr(item, "name", "")) for item in built]
+        try:
+            warnings = self._channels_config_warnings()
+        except Exception:  # noqa: BLE001
+            warnings = []
+        try:
+            breaker_snap = self._breaker.snapshot()
+        except Exception:  # noqa: BLE001
+            breaker_snap = {}
+        now = time.time()
+
+        def _enabled(key: str) -> bool:
+            if key == "platform":
+                return any(
+                    bool((ch_cfg.get(pk) or {}).get("enable"))
+                    for pk in ("qq_official", "webchat")
+                )
+            sub = ch_cfg.get(key)
+            return bool(sub.get("enable")) if isinstance(sub, dict) else False
+
+        details: list[dict[str, Any]] = []
+        for key, label in CHANNEL_CATALOG:
+            enabled = _enabled(key)
+            if key == "platform":
+                configured = any(name.startswith("platform:") for name in names)
+                entries = [
+                    st
+                    for name, st in breaker_snap.items()
+                    if name.startswith("platform:")
+                ]
+            else:
+                configured = key in names
+                st = breaker_snap.get(key)
+                entries = [st] if isinstance(st, dict) else []
+            issues = [item for item in warnings if item.startswith(label + "：")]
+            if enabled and not configured and not issues:
+                issues.append(f"{label}：配置不完整或未绑定会话")
+            failures = max((int(st.get("failures", 0)) for st in entries), default=0)
+            open_until = max(
+                (float(st.get("open_until", 0.0)) for st in entries), default=0.0
+            )
+            is_open = open_until > now
+            last = self._channel_test_results.get(key)
+            details.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "enabled": enabled,
+                    "configured": configured,
+                    "issues": issues,
+                    "breaker": {
+                        "failures": failures,
+                        "open": is_open,
+                        "remaining": int(max(0.0, open_until - now)) if is_open else 0,
+                    },
+                    "last_test": dict(last) if isinstance(last, dict) else None,
+                }
+            )
+        return details, warnings
+
     def _dashboard_payload(self) -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
         # 看板轮询顺带触发到期后的后台刷新（不阻塞本次响应）。
@@ -742,15 +864,19 @@ class WebMixin:
                 }
             )
         try:
-            channels = [n.name for n in self._build_notifiers()]
+            built_notifiers = self._build_notifiers()
         except Exception:  # noqa: BLE001
-            channels = []
+            built_notifiers = []
+        channels = [str(getattr(item, "name", "")) for item in built_notifiers]
+        channel_details, channel_warnings = self._channel_details(built_notifiers)
         return {
             "enabled": bool(self._cfg("enabled", True)),
             "targets": targets,
             "undelivered": len(self.store.pending_undelivered()),
             "breaker": self._breaker.snapshot(),
             "channels": channels,
+            "channel_details": channel_details,
+            "channel_warnings": channel_warnings,
             "events": events,
             "system": self._system_snapshot(),
             "trend": self._trend_payload(now),

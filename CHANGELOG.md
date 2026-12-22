@@ -7,10 +7,12 @@
 
 ## v1.4.5 — 2026-12-22
 
-> 面向容器 / 远程部署的协议端 HTTP 鉴权支持，并新增模型余额查询（内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter，其他厂商可自定义）与 Token 用量明细 / 定时推送。
+> 面向容器 / 远程部署的协议端 HTTP 鉴权支持，新增企业微信 / 钉钉 / Bark / Server酱 / Telegram 五个独立通知渠道与看板「通知渠道」面板，并新增模型余额查询（内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter，其他厂商可自定义）与 Token 用量明细 / 定时推送。
 
 ### 新增
 
+- **更多通知渠道**：新增企业微信（群机器人）、钉钉（自定义机器人，支持加签）、Bark（iOS 推送，可自定义服务器）、Server酱（自动区分 Turbo / Server酱³ 接口）、Telegram（Bot API，可配反代）五个独立渠道，分别使用 `wecom_*` / `dingtalk_*` / `bark_*` / `serverchan_*` / `telegram_*` 配置项；支持加入 `channel_order` 降级、`escalate_channels` 升级、看板单渠道测试以及 `/wd_test` 中文别名（如 `/wd_test 企业微信`）。原有 Webhook 预设保持兼容。
+- **看板增强**：新增「通知渠道」面板，展示每个渠道的启用 / 配置状态、配置缺失提示、熔断状态与最近一次测试结果（时间 + 成功/失败），已启用且配置完整的渠道可一键发送测试告警；设置页把渠道拆分为「告警渠道」与「更多推送渠道」两个分组，配置项按条件展开。
 - **多平台适配器探活**：新增 `platform_health.py`，除 OneBot（`aiocqhttp`）外，内置 Telegram（`get_me`）、Discord（`is_ready()` / `application_info`）、Slack（`auth_test`）、Satori（running / READY 帧 / websocket / logins）、KOOK（`get_bot_info`）、飞书（开放平台 bot info）、钉钉（websocket 状态 + `get_access_token`）、Misskey（`get_current_user`）八种适配器专用检测器，按平台实例 `meta().name` 自动分派并取机器人账号；其它适配器保持原有 `get_status` / 消息心跳兜底。非 OneBot 平台不再误用 OneBot HTTP `/get_status`；`watch_targets` 多目标消息心跳按各平台实例分别记录。
 - **Token 用量与定时推送**：新增 `usage_enable` / `usage_daily_enable` / `usage_daily_time` / `usage_weekly_enable` / `usage_weekly_weekday` / `usage_weekly_time` 配置与 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）命令。读取 AstrBot 请求级用量账本（`chat_usage`：`chat_request_stats` + 历史 `provider_stats`），看板新增「Token 用量」面板（今日 / 昨日 / 近 7 天汇总 + 按模型 / 会话 / 插件明细 + 刷新按钮）；支持每日 / 每周定时推送（昨日 + 近 7 天，经现有告警渠道发送）。
 - **模型余额查询**：新增 `balance_enable` / `balance_refresh_interval` / `balance_alert_threshold` / `balance_custom` 配置与 `/wd_balance`（`/看门狗余额`）命令。读取 AstrBot 已配置的对话模型提供商，内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter 余额适配器（按预设名 / 类型 / API 域名自动识别）；其他厂商可在 `balance_custom` 用 `名称=URL[|金额路径[|币种[|Token]]]` 自定义，Token 省略时按名称或域名自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮；余额不高于 `balance_alert_threshold` 时经现有渠道告警。
@@ -20,7 +22,7 @@
 ### 改进
 
 - **容器 / Docker 部署教程**：README 新增独立的「容器 / Docker 部署教程」小节（确认同 Docker 网络 → NapCat HTTP 服务设 `0.0.0.0` + Token → 看板填 `http://<协议端容器名>:3000/get_status` 与 `http_token` → AstrBot 容器内验证命令，附排错表与部署形态速查）；发布说明补充容器场景地址写法，并说明 NapCat 未设 Token 时会强制把 Host 限制为 `127.0.0.1`。
-- **设置页**：监控与探活分组新增 `http_token`；自动检测会携带当前填写（未保存也可）的 Token。新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）与「Token 用量」分组（统计开关、每日 / 每周推送开关与时间），保存后立即按新配置刷新；`/wd_check` 会校验 `balance_custom` 格式与用量推送时间格式。
+- **设置页**：渠道拆分为「告警渠道」与「更多推送渠道」两个分组，新增企业微信 / 钉钉 / Bark / Server酱 / Telegram 配置项与提示；监控与探活分组新增 `http_token`；自动检测会携带当前填写（未保存也可）的 Token。新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）与「Token 用量」分组（统计开关、每日 / 每周推送开关与时间），保存后立即按新配置刷新；`/wd_check` 会校验 `balance_custom` 格式与用量推送时间格式。
 - **配置提示**：`http_status_url`、`http_token` 的说明文字补充容器部署与 Token 约束。
 - **模板占位符说明**：设置页各告警模板与 Webhook JSON 模板的提示逐项写明占位符含义——`{event}`=事件类型、`{target}`=被监控端名称、`{time}`=告警时间、`{reason}`=最后错误原因、`{failures}`=连续失败次数、`{action}`=建议操作、`{duration}`=本轮离线时长、`{cause}`=断网归因、`{flap_count}`=窗口内抖动次数、`{flap_window}`=抖动统计窗口时长、`{level}`=升级级别；汇总模板 `{time}`=汇总时间、`{lines}`=各目标明细行、`{n}`=目标数、`{event}`=事件代码（offline / recover）；Webhook 模板 `$title`=告警标题、`$text`=告警正文、`$content`=标题+正文文本、`$timestamp`=Unix 秒时间戳（整数）。中文 / 英文提示与 `_conf_schema.json` 同步。
 - **服务器状态文案**：看板「服务器状态」卡片与 `/wd_sys` 输出里的「AstrBot 进程」统一改称「主进程」（英文 `Main process`），指代与数据不变。
@@ -41,7 +43,7 @@
 
 ### 下载与安装
 
-- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，33 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
+- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，34 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
 - **依赖**：`httpx`（随 AstrBot 主环境已有）；邮件渠道使用标准库 `smtplib`，无需额外安装第三方依赖。
 - 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
 
@@ -62,11 +64,12 @@
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`6487fffacf17e064b6b7f57f83432b6350e41d5a15bcee269a88885d585bfcb4`（198971 字节 / 33 文件）
+SHA-256：`c05275f1c8149c81c9509d25e00ee5f985de5e458d2206be8891ac4be4a46003`（208113 字节 / 34 文件）
 
 ### 已知问题
 
 - 自动检测只扫描本机回环 `127.0.0.1` 的 `3000 / 3001 / 5700 / 6700` 端口，容器场景探不到其他容器或宿主机，请手动填写地址。
+- 企业微信 / 钉钉 / Bark / Server酱 / Telegram 需要服务器能够访问对应平台接口；钉钉加签密钥、Bark 设备 Key、Server酱 SendKey、Telegram Bot Token 以明文形式保存在 AstrBot 插件配置文件中，请保护配置文件访问权限（不会出现在看板、命令回复与日志中）。
 - 多平台专用探活依赖 AstrBot 适配器当前暴露的属性与客户端方法（如 Discord `client.is_ready()`、飞书 `client._conn`、钉钉 `client_.websocket`）；若后续 AstrBot 升级改动这些内部接口，对应平台会探活失败并在 `/wd_probe` 原因中给出具体报错，可临时用消息心跳兜底或等待插件适配。
 - `http_token` 以明文形式保存在 AstrBot 插件配置文件中（与 `http_status_url` 同处），请保护配置文件访问权限。
 - 模型余额依赖各厂商公开接口：未内置的厂商需在 `balance_custom` 配置余额 URL 与金额路径；余额是账户金额而非 token 数量，查询失败会在卡片与命令中显示原因，不影响 QQ 监控。

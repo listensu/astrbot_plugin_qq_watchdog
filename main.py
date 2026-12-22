@@ -49,6 +49,7 @@ from .utils import _quiet_config_error
 from .utils import _safe_int
 from .utils import _sum_days
 from .utils import format_bytes
+from .utils import normalize_channel_name
 from .utils import md5_fingerprint
 from astrbot.api import AstrBotConfig
 from astrbot.api.event import AstrMessageEvent
@@ -138,6 +139,8 @@ class QQWatchdogPlugin(
             threshold=_safe_int(self._cfg("channel_breaker_threshold", 3), 3),
             cooldown=_safe_int(self._cfg("channel_breaker_cooldown", 300), 300),
         )
+        # 看板单渠道测试的最近结果（内存态）：channel -> {ts, ok, delivered, failed}
+        self._channel_test_results: dict[str, dict[str, Any]] = {}
         # 平台监控目标：watch_targets 非空时覆盖 watch_target；首项为主目标（self.sm/self.probe）。
         self._platform_targets = self._configured_targets()
         # 通用服务探活目标（HTTP/TCP）：与平台目标共用状态机、告警与统计。
@@ -426,7 +429,16 @@ class QQWatchdogPlugin(
         self.store.set_binding(channel, umo)
         # 写回 umo：新配置(扁平)写 platform_umo；旧配置(嵌套)写 channels[channel].umo。
         try:
-            flat_keys = ("email_enable", "webhook_enable", "platform_enable")
+            flat_keys = (
+                "email_enable",
+                "webhook_enable",
+                "platform_enable",
+                "wecom_enable",
+                "dingtalk_enable",
+                "bark_enable",
+                "serverchan_enable",
+                "telegram_enable",
+            )
             if any(k in self.config for k in flat_keys):
                 if channel in ("qq_official", "webchat"):
                     self._set_cfg("platform_umo", umo)
@@ -450,10 +462,8 @@ class QQWatchdogPlugin(
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
             return
-        # 渠道名归一化：platform 别名与旧的具体平台名都接受。
-        channel = (channel or "").strip().lower()
-        alias = {"mail": "email", "邮件": "email", "平台": "platform"}
-        channel = alias.get(channel, channel)
+        # 渠道名归一化：platform 别名、中文名与旧的具体平台名都接受。
+        channel = normalize_channel_name(channel)
 
         notifiers = self._build_notifiers(channel or None)
         if not notifiers:

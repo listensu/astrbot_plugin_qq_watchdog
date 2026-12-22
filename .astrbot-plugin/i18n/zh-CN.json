@@ -87,13 +87,74 @@
       "description": "　└ 会话标识 UMO（可留空）",
       "hint": "留空则使用 /wd_bind 在当前会话绑定的目标。"
     },
+    "wecom_enable": {
+      "description": "④ 企业微信渠道：启用开关",
+      "hint": "企业微信群机器人：在企业微信群中添加群机器人后，把 Webhook 地址填入下方。可与其它渠道同时启用。"
+    },
+    "wecom_url": {
+      "description": "　└ 企业微信 Webhook 地址",
+      "hint": "群机器人 Webhook 完整地址（含 key 参数）。"
+    },
+    "dingtalk_enable": {
+      "description": "⑤ 钉钉渠道：启用开关",
+      "hint": "钉钉自定义机器人：复制 Webhook 地址填入下方；安全设置选「加签」时把密钥一并填写。"
+    },
+    "dingtalk_url": {
+      "description": "　└ 钉钉 Webhook 地址",
+      "hint": "群机器人 Webhook 完整地址（含 access_token 参数）。"
+    },
+    "dingtalk_secret": {
+      "description": "　└ 加签密钥（可留空）",
+      "hint": "安全设置选择「加签」时的 SEC 开头密钥；填写后自动追加 timestamp 与 sign。"
+    },
+    "bark_enable": {
+      "description": "⑥ Bark 渠道：启用开关",
+      "hint": "Bark（iOS 推送）：填写 Bark App 里的设备 Key 即可推送到 iPhone / iPad。"
+    },
+    "bark_server": {
+      "description": "　└ Bark 服务器地址",
+      "hint": "Bark 服务地址，可替换为自建 Bark 服务或代理；留默认即可。"
+    },
+    "bark_key": {
+      "description": "　└ 设备 Key",
+      "hint": "Bark App 首页显示的推送 Key；推送时放在请求体中，不写入日志。"
+    },
+    "serverchan_enable": {
+      "description": "⑦ Server酱渠道：启用开关",
+      "hint": "Server酱：支持 Turbo（SCT 开头）与 Server酱³（sctp 开头）SendKey，自动匹配发送接口。"
+    },
+    "serverchan_sendkey": {
+      "description": "　└ Server酱 SendKey",
+      "hint": "在 Server酱后台复制的 SendKey；以 sctp 开头的 Server酱³ Key 会自动识别 uid 并使用对应接口。"
+    },
+    "telegram_enable": {
+      "description": "⑧ Telegram 渠道：启用开关",
+      "hint": "Telegram Bot：用 @BotFather 创建机器人获取 Token，再填写接收消息的 Chat ID。"
+    },
+    "telegram_bot_token": {
+      "description": "　└ Bot Token",
+      "hint": "从 @BotFather 获取的机器人 Token，仅保存在配置与会话请求中，不写入日志。"
+    },
+    "telegram_chat_id": {
+      "description": "　└ Chat ID",
+      "hint": "接收消息的 Chat ID（个人、群组或频道）；可向 @userinfobot 发送消息查询。"
+    },
+    "telegram_api_base": {
+      "description": "　└ Bot API 地址（可留空）",
+      "hint": "国内服务器可填反向代理地址（如 https://tg.example.com）；留默认即可。"
+    },
     "channel_order": {
       "description": "渠道优先级（按顺序降级）",
-      "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。推荐 platform（平台会话/官方机器人）优先、email（邮件）兜底。",
+      "hint": "按序降级时，从上到下尝试，第一个成功的渠道即停止。推荐 platform（平台会话/官方机器人）优先、email（邮件）兜底；更多推送渠道（wecom/dingtalk/bark/serverchan/telegram）可按需加入。",
       "labels": [
         "邮件",
         "Webhook",
-        "平台会话"
+        "平台会话",
+        "企业微信",
+        "钉钉",
+        "Bark",
+        "Server酱",
+        "Telegram"
       ]
     },
     "dispatch_mode": {
@@ -122,7 +183,12 @@
       "labels": [
         "邮件",
         "Webhook",
-        "平台会话"
+        "平台会话",
+        "企业微信",
+        "钉钉",
+        "Bark",
+        "Server酱",
+        "Telegram"
       ]
     },
     "escalate_stages": {

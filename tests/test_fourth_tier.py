@@ -856,8 +856,26 @@ def test_settings_payload_and_route(tmp_path, monkeypatch) -> None:
     payload = p._settings_payload()
     items = payload["schema"]
     assert items["channel_order"]["type"] == "list"
-    assert items["channel_order"]["options"] == ["email", "webhook", "platform"]
-    assert items["channel_order"]["labels"] == ["邮件", "Webhook", "平台会话"]
+    assert items["channel_order"]["options"] == [
+        "email",
+        "webhook",
+        "platform",
+        "wecom",
+        "dingtalk",
+        "bark",
+        "serverchan",
+        "telegram",
+    ]
+    assert items["channel_order"]["labels"] == [
+        "邮件",
+        "Webhook",
+        "平台会话",
+        "企业微信",
+        "钉钉",
+        "Bark",
+        "Server酱",
+        "Telegram",
+    ]
     # 推荐默认：平台会话（官方机器人）优先，邮件兜底。
     assert items["channel_order"]["default"] == ["platform", "email", "webhook"]
     assert "platform" in items["channel_order"]["hint"]

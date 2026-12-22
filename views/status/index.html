@@ -247,6 +247,28 @@
   }
   .t-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 
+  /* ---------- notification channels ---------- */
+  .channels-panel { margin-bottom: 16px; }
+  .ch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 10px; }
+  .ch-card {
+    border: 1px solid var(--border); border-radius: 13px; padding: 12px 13px;
+    background: rgba(148, 163, 184, 0.045); display: flex; flex-direction: column; gap: 7px;
+  }
+  .ch-card.is-off { opacity: 0.68; }
+  .ch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ch-name { font-size: 13px; font-weight: 700; color: var(--text); }
+  .ch-badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 650; border: 1px solid transparent; white-space: nowrap;
+  }
+  .ch-ok { color: #34d399; background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.22); }
+  .ch-warn { color: #fbbf24; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.22); }
+  .ch-fail { color: #fb7185; background: rgba(251, 113, 133, 0.13); border-color: rgba(251, 113, 133, 0.25); }
+  .ch-off { color: #94a3b8; background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.22); }
+  .ch-meta { font-size: 11.5px; color: var(--muted-2); line-height: 1.5; }
+  .ch-issues { font-size: 11.5px; color: #fcd34d; line-height: 1.5; word-break: break-word; }
+  .ch-actions { margin-top: auto; display: flex; justify-content: flex-end; }
+
   /* ---------- events ---------- */
   .panel {
     margin-top: 16px; border-radius: 18px; border: 1px solid var(--border); padding: 17px 18px 14px;
@@ -737,6 +759,17 @@
     <div class="skeleton-card"></div>
   </section>
 
+  <section class="panel channels-panel" aria-label="通知渠道" id="channelsPanel">
+    <div class="panel-head">
+      <h2>通知渠道 <span class="panel-sub">各渠道启用 / 配置状态与单渠道测试</span></h2>
+      <span class="count-pill" id="channelCount">加载中…</span>
+    </div>
+    <div id="channelsContent" class="ch-grid">
+      <div class="skeleton-card"></div>
+      <div class="skeleton-card"></div>
+    </div>
+  </section>
+
   <section class="panel" aria-label="最近事件">
     <div class="panel-head">
       <h2>最近事件 <span class="panel-sub">最近的状态切换记录</span></h2>
@@ -854,7 +887,7 @@
     {
       id: "channels",
       title: "告警渠道",
-      desc: "邮件、Webhook、平台会话参数，以及降级顺序、重试与渠道熔断",
+      desc: "邮件、Webhook、平台会话参数，以及降级顺序、重试与渠道熔断；更多渠道见下方分组",
       open: true,
       keys: [
         "email_enable", "email_smtp_host", "email_smtp_port", "email_use_ssl",
@@ -864,6 +897,19 @@
         "platform_enable", "platform_channel", "platform_umo",
         "channel_order", "dispatch_mode", "channel_retries",
         "channel_breaker_threshold", "channel_breaker_cooldown"
+      ]
+    },
+    {
+      id: "push_channels",
+      title: "更多推送渠道",
+      desc: "企业微信、钉钉、Bark、Server酱、Telegram；按需启用，可与邮件 / Webhook / 平台会话同时使用",
+      open: false,
+      keys: [
+        "wecom_enable", "wecom_url",
+        "dingtalk_enable", "dingtalk_url", "dingtalk_secret",
+        "bark_enable", "bark_server", "bark_key",
+        "serverchan_enable", "serverchan_sendkey",
+        "telegram_enable", "telegram_bot_token", "telegram_chat_id", "telegram_api_base"
       ]
     },
     {
@@ -1203,6 +1249,11 @@
     if (raw === "email") return "邮件";
     if (raw === "webhook") return "Webhook";
     if (raw === "platform") return "平台会话";
+    if (raw === "wecom") return "企业微信";
+    if (raw === "dingtalk") return "钉钉";
+    if (raw === "bark") return "Bark";
+    if (raw === "serverchan") return "Server酱";
+    if (raw === "telegram") return "Telegram";
     if (raw.startsWith("platform:")) return "平台会话(" + raw.slice(9) + ")";
     return raw || "未知渠道";
   }
@@ -1573,6 +1624,59 @@
     $("events").innerHTML = head + rows;
   }
 
+  function renderChannels(d) {
+    const box = $("channelsContent");
+    if (!box) return;
+    const details = Array.isArray(d && d.channel_details) ? d.channel_details : [];
+    const enabled = details.filter((c) => c && c.enabled);
+    const countEl = $("channelCount");
+    if (countEl) countEl.textContent = enabled.length + " / " + details.length + " 已启用";
+    if (!details.length) {
+      box.innerHTML = '<div class="sys-empty">未获取到渠道状态</div>';
+      return;
+    }
+    box.innerHTML = details.map((c) => {
+      const key = String(c.key || "");
+      const label = channelLabel(key);
+      const isEnabled = Boolean(c.enabled);
+      const configured = Boolean(c.configured);
+      const issues = Array.isArray(c.issues) ? c.issues : [];
+      const breaker = c.breaker && typeof c.breaker === "object" ? c.breaker : {};
+      let badgeCls = "ch-off";
+      let badgeText = "未启用";
+      if (isEnabled && configured) {
+        badgeCls = "ch-ok";
+        badgeText = "已启用";
+      } else if (isEnabled) {
+        badgeCls = "ch-warn";
+        badgeText = "配置不完整";
+      }
+      if (breaker.open) {
+        badgeCls = "ch-fail";
+        badgeText = "熔断中 " + fmtDuration(Number(breaker.remaining || 0));
+      }
+      const last = isEnabled && c.last_test && typeof c.last_test === "object" ? c.last_test : null;
+      let metaText = isEnabled ? "尚未测试" : "可在设置中启用";
+      if (last) metaText = (last.ok ? "最近测试成功" : "最近测试失败") + " · " + fmtClock(last.ts);
+      if (Number(breaker.failures || 0) > 0) {
+        metaText += " · 连续失败 " + Number(breaker.failures) + " 次";
+      }
+      const issueHtml = issues.length
+        ? '<div class="ch-issues">' + issues.map((item) => esc(item)).join("<br>") + "</div>"
+        : "";
+      const testBtn = isEnabled && configured
+        ? '<button type="button" class="btn btn-ghost btn-sm" data-act="test_channel" data-channel="' +
+          esc(key) + '">测试</button>'
+        : "";
+      return '<div class="ch-card' + (isEnabled ? "" : " is-off") + '">' +
+        '<div class="ch-head"><span class="ch-name">' + esc(label) +
+        '</span><span class="ch-badge ' + badgeCls + '">' + esc(badgeText) + "</span></div>" +
+        '<div class="ch-meta">' + esc(metaText) + "</div>" +
+        issueHtml +
+        '<div class="ch-actions">' + testBtn + "</div></div>";
+    }).join("");
+  }
+
   function render(d) {
     state.data = d;
     state.loaded = true;
@@ -1582,6 +1686,7 @@
     renderUsage(d);
     renderHero(d);
     renderStats(d);
+    renderChannels(d);
     renderTargets(d);
     renderEvents(d);
   }
@@ -2090,6 +2195,9 @@
         (payload.target ? "（" + payload.target + "）" : "（全部目标）");
     }
     if (payload.action === "test") return "测试告警已发送";
+    if (payload.action === "test_channel") {
+      return "渠道「" + channelLabel(payload.channel) + "」测试发送成功";
+    }
     if (payload.action === "run_cycle") return "已完成一轮探活";
     if (payload.action === "refresh_balance") return "模型余额已刷新";
     if (payload.action === "refresh_usage") return "Token 用量已刷新";
@@ -2119,6 +2227,7 @@
     const payload = { action: act };
     if (btn && btn.dataset.target) payload.target = btn.dataset.target;
     if (btn && btn.dataset.minutes) payload.minutes = Number(btn.dataset.minutes);
+    if (btn && btn.dataset.channel) payload.channel = btn.dataset.channel;
     state.busy = true;
     if (btn) {
       btn.classList.add("is-busy");
@@ -2127,7 +2236,11 @@
     try {
       const res = await bridge.apiPost("dashboard", payload);
       if (res && res.ok) {
-        showToast(actionSuccessText(payload, res), "ok");
+        if (payload.action === "test_channel" && res.delivered === false) {
+          showToast("渠道「" + channelLabel(payload.channel) + "」测试失败，请检查配置与网络", "error");
+        } else {
+          showToast(actionSuccessText(payload, res), "ok");
+        }
         if (act === "run_cycle" && res.dashboard && typeof res.dashboard === "object") {
           hideNotice();
           render(res.dashboard);

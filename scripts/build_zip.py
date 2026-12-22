@@ -43,6 +43,7 @@ WHITELIST = [
     "notifiers/platform.py",
     "notifiers/email.py",
     "notifiers/webhook.py",
+    "notifiers/channels.py",
     "views/status/index.html",
 ]
 
