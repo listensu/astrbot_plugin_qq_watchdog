@@ -1340,7 +1340,7 @@
     return Number.isFinite(n) ? n.toLocaleString("zh-CN") : "0";
   }
 
-  function fmtRate(rate) {
+  function fmtHitRate(rate) {
     if (rate === null || rate === undefined) return "—";
     const n = Number(rate);
     return Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "—";
@@ -1355,7 +1355,7 @@
       "<span>成功 <b>" + esc(fmtTokens(data.success)) + "</b></span></div>";
     const meta = calls
       ? "输入 " + esc(fmtTokens(data.input)) + "（未缓存 " + esc(fmtTokens(data.input_other)) +
-        " / 缓存 " + esc(fmtTokens(data.input_cached)) + "，命中 " + esc(fmtRate(data.cache_hit_rate)) +
+        " / 缓存 " + esc(fmtTokens(data.input_cached)) + "，命中 " + esc(fmtHitRate(data.cache_hit_rate)) +
         "）· 输出 " + esc(fmtTokens(data.output))
       : "暂无记录";
     return sysCard(label, sub || "", body, meta);
