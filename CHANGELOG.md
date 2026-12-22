@@ -16,7 +16,7 @@
 
 ### 改进
 
-- **容器 / Docker 部署说明**：README 与发布说明补充容器场景地址写法（同 Docker 网络用 `http://<协议端容器名>:3000/get_status`，宿主机用 `http://host.docker.internal:3000/get_status`），并说明 NapCat 未设 Token 时会强制把 Host 限制为 `127.0.0.1`，跨容器部署必须同时设置协议端 Token 与看板 `http_token`。
+- **容器 / Docker 部署教程**：README 新增独立的「容器 / Docker 部署教程」小节（确认同 Docker 网络 → NapCat HTTP 服务设 `0.0.0.0` + Token → 看板填 `http://<协议端容器名>:3000/get_status` 与 `http_token` → AstrBot 容器内验证命令，附排错表与部署形态速查）；发布说明补充容器场景地址写法，并说明 NapCat 未设 Token 时会强制把 Host 限制为 `127.0.0.1`。
 - **设置页**：监控与探活分组新增 `http_token`；自动检测会携带当前填写（未保存也可）的 Token。
 - **配置提示**：`http_status_url`、`http_token` 的说明文字补充容器部署与 Token 约束。
 
@@ -51,7 +51,7 @@
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`eaac46f0f840fdb4bb7bbfccce49b54deb7b17e3c42ec23abb5e33c7ff91fb78`（159147 字节 / 28 文件）
+SHA-256：`e64917b02eddc1b13a00c0389cc1f557f7f6d99db03f839051adc172d76e6e94`（161152 字节 / 28 文件）
 
 ### 已知问题
 

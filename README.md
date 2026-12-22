@@ -41,7 +41,7 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | `probe_interval` / `probe_timeout` | 10 / 3 | 探活周期与单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
-| `http_status_url` | 空 | 协议端 HTTP `/get_status` 地址，可选（看板「设置」页可点「自动检测」扫描本机 3000/3001/5700/6700 端口） |
+| `http_status_url` / `http_token` | 空 | 协议端 HTTP `/get_status` 地址与访问 Token（可选；Token 鉴权需 v1.4.5+）。看板「设置」页可点「自动检测」扫描本机 3000/3001/5700/6700 端口；容器部署见下方「容器 / Docker 部署教程」 |
 | `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人；授权码获取见下文 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` / `webhook_type` | 关 / 空 | Webhook 开关、地址、签名密钥与预设类型 |
 | `webhook_template` / `webhook_sign_enable` | 空 / 关 | 自定义 JSON 模板（`$title` `$text` `$content` `$timestamp`）与 HMAC 签名头 |
@@ -104,9 +104,92 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 
 > **更严格复核登录态（可选）**：开启 `check_login_info` 后，基础探活成功还会调用同地址的 `get_login_info`，拿不到 `user_id` 即判异常，可识别「HTTP 接口在线但 QQ 已被挤下线」；该检查依赖 `http_status_url`。
 
-> **容器 / Docker 部署**：AstrBot 在容器里时，`127.0.0.1` 指向容器自身，访问不到另一个容器或宿主机上的协议端。请改用协议端容器名（同 Docker 网络）或宿主机地址，例如 `http://napcat:3000/get_status`、`http://host.docker.internal:3000/get_status`；协议端 HTTP 服务 Host 填 `0.0.0.0` 并设置 Token，看板 `http_token` 填同一个 Token。自动检测只扫描本机回环地址，容器场景请手动填写地址。若两者共享网络命名空间（同容器或 `network_mode: service:<协议端>`），则仍可用 `127.0.0.1` 且 Token 可留空。
+> **容器 / Docker 部署**：AstrBot 在容器里时 `127.0.0.1` 指向容器自身，访问不到另一个容器或宿主机上的协议端。请按下方「容器 / Docker 部署教程」改用协议端容器名，并在协议端设置 Host `0.0.0.0` 与 Token。
 
 > 其他 OneBot v11 协议端（Lagrange.OneBot、LLOneBot、go-cqhttp 等）同理：开启 HTTP 服务、记下端口，按 `http://<host>:<port>/get_status` 填写，需要鉴权时把 Token 填到 `http_token` 即可。
+
+### 🐳 容器 / Docker 部署教程
+
+适用：AstrBot 和协议端（如 NapCat）分别跑在不同容器里的部署（docker compose、宝塔 Docker、Portainer 等）。如果两者在同一个容器或共享 `network_mode`，直接填 `http://127.0.0.1:3000/get_status`，Token 可留空。
+
+**原理**：容器里的 `127.0.0.1` 是容器自己的回环地址；要访问另一个容器，得走 Docker 网络并使用**容器名**（同一自定义网络中，Docker 内置 DNS 可直接解析容器名）。同时协议端 HTTP 服务必须监听 `0.0.0.0`（只监听 `127.0.0.1` 时其他容器连不进来），并设置 Token；看门狗在配置了 `http_token` 时会带上 `Authorization: Bearer <token>` 访问（**Token 鉴权需 v1.4.5 及以上**）。
+
+下面以容器名 `astrbot`（AstrBot）与 `napcat`（NapCat）为例，替换成你自己的即可。
+
+**第 1 步：确认两个容器在同一网络**
+
+```bash
+docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Networks}}'
+```
+
+`Networks` 列有交集（例如都在 `bot-net`）即可。没有交集时二选一：
+
+- 在 compose 里把两个服务声明到同一个 `networks`（推荐，重建后仍生效）；
+- 临时接入：`docker network connect <网络名> <容器名>`，对两个容器各执行一次（容器重建后需重新执行）。
+
+**第 2 步：让 NapCat 的 HTTP 服务监听 `0.0.0.0` 并设置 Token**
+
+打开 NapCat WebUI（默认 `http://<服务器IP>:6099`）→ **网络配置** → **HTTP 服务器** → 新建（或编辑已有的 `watchdog-http`）：
+
+| 配置项 | 填写 | 说明 |
+| --- | --- | --- |
+| 名称 | `watchdog-http` | 任意，仅作标识 |
+| 启用 | 开 | 否则不监听 |
+| Host | `0.0.0.0` | **必须是 `0.0.0.0`**；`127.0.0.1` 只允许容器自己访问 |
+| 端口 | `3000` | 这里指容器内端口，与是否映射到宿主机无关 |
+| 消息格式 | `array`（或 `string`） | 不影响 `/get_status` |
+| Token | **随机字符串，必填** | 例如 `openssl rand -hex 16` 生成 32 位；NapCat 在 Token 为空时会强制把 Host 改回 `127.0.0.1` |
+
+保存即可（一般热生效，无需重启 NapCat 容器）。**安全提示**：不要把 3000 端口映射到公网，不要给这个 HTTP 服务留空 Token；只有跨机部署才需要映射端口，且用防火墙限制来源 IP。
+
+**第 3 步：在 AstrBot 看板填地址与 Token**
+
+AstrBot WebUI → 插件管理 → 看门狗 → **状态看板** → **设置** → **监控与探活**：
+
+- `http_status_url`：`http://napcat:3000/get_status`（`napcat` 换成协议端容器名；用**容器内端口**，不是宿主机映射端口）
+- `http_token`：第 2 步设置的同一个 Token（不用带 `Bearer ` 前缀）
+- 点保存，立即生效（插件会按新配置重建探活器，无需重启容器）
+
+> 容器里不必用「自动检测」：它只扫描 AstrBot 容器自身的 `127.0.0.1`，扫不到别的容器，请直接手填。
+
+**第 4 步：验证**
+
+在 AstrBot 容器内用插件已保存的配置请求一次（不会把 Token 显示到终端）：
+
+```bash
+docker exec -i <AstrBot容器名> python - <<'PY'
+import json, urllib.request
+p = "/AstrBot/data/config/astrbot_plugin_qq_watchdog_config.json"
+cfg = json.load(open(p, encoding="utf-8-sig"))
+tok = (cfg.get("http_token") or "").strip()
+req = urllib.request.Request(cfg["http_status_url"], headers={"Authorization": f"Bearer {tok}"} if tok else {})
+with urllib.request.urlopen(req, timeout=5) as r:
+    print(r.status, r.read().decode()[:300])
+PY
+```
+
+看到 `200 {"status":"ok","retcode":0,"data":{"online":true,"good":true},...}` 即通。还可打开 `check_login_info`，用 `get_login_info` 进一步复核登录态；随后执行 `/wd_probe`、`/wd_check` 复核配置，看板顶部目标应显示在线。
+
+> 容器内数据目录若不是 `/AstrBot/data`，把脚本里的路径换成实际挂载路径。配置文件为 UTF-8（可能带 BOM），用 `utf-8-sig` 读取最稳妥。
+
+**常见问题**
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| `Connection refused` / 连接被拒 | 协议端 Host 仍是 `127.0.0.1`（改成 `0.0.0.0`）；或两个容器不在同一网络；或容器名 / 端口写错（用第 1 步输出核对） |
+| `403` / `401` | Token 不一致或未填 `http_token`；确认 NapCat 与看板里是同一个 Token，且 `http_token` 非空 |
+| `404` | 路径或端口不对，应为 `http://<容器名>:<端口>/get_status` |
+| 看板「自动检测」没有结果 | 容器内只能扫到本机回环，属正常；手动填写容器名地址 |
+| 改了 NapCat 配置没生效 | 确认已点保存；仍不行再 `docker restart <协议端容器名>`（QQ 会短暂断线重连） |
+
+**不同部署形态速查**
+
+| 部署形态 | `http_status_url` | 协议端 Host / Token |
+| --- | --- | --- |
+| 同一容器，或 `network_mode: service:<协议端>` | `http://127.0.0.1:3000/get_status` | `127.0.0.1` 或 `0.0.0.0` / 可留空（建议设置） |
+| 两个容器在同一 Docker 网络（推荐） | `http://<协议端容器名或服务名>:3000/get_status` | `0.0.0.0` / **必填** |
+| 协议端在宿主机，AstrBot 在容器 | `http://host.docker.internal:3000/get_status`（Linux 需为容器加 `extra_hosts: ["host.docker.internal:host-gateway"]`，或填 docker0 网关如 `172.17.0.1`） | `0.0.0.0` / **必填** |
+| 协议端在另一台机器 | `http://<服务器IP或域名>:3000/get_status` | `0.0.0.0` / **必填**，并限防火墙来源 |
 
 ## 📝 指令
 
@@ -177,7 +260,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ### 改进
 
-- **容器 / Docker 部署指引**：文档补充容器场景下 `http_status_url` 的填写方式——同 Docker 网络填 `http://<协议端容器名>:3000/get_status`，协议端在宿主机填 `http://host.docker.internal:3000/get_status`；协议端 HTTP 服务 Host 填 `0.0.0.0` 并设置 Token（NapCat 未设 Token 会强制把 Host 限制为 `127.0.0.1`）。
+- **容器 / Docker 部署教程**：新增独立的「容器 / Docker 部署教程」小节——确认两个容器在同一 Docker 网络、NapCat HTTP 服务设 `0.0.0.0` + Token、看板填 `http://<容器名>:3000/get_status` 与 `http_token`、在 AstrBot 容器内运行验证命令，并附常见报错排错表与不同部署形态速查。
 - **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器。
 
 ### 修复
