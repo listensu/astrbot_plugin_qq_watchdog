@@ -33,7 +33,11 @@ def test_every_wd_command_registers_watchdog_prefixed_chinese_alias() -> None:
         assert cmds[name] == aliases, name
         assert len(aliases) == 1, (name, aliases)
         alias = next(iter(aliases))
-        assert alias.startswith("看门狗"), alias
+        if name == "wd_usage":
+            # 用量命令按用户要求使用 /词元用量（不带看门狗前缀）
+            assert alias == "词元用量"
+        else:
+            assert alias.startswith("看门狗"), alias
         assert any("\u4e00" <= ch <= "\u9fff" for ch in alias)
     assert cmds["wd_status"] == {"看门狗状态"}
     assert cmds["wd_help"] == {"看门狗帮助"}

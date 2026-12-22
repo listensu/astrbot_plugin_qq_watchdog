@@ -292,6 +292,13 @@ class WebMixin:
                 on_balance()
             except Exception as exc:  # noqa: BLE001 - 余额刷新异常不影响配置保存
                 self.logger.warning("重置模型余额缓存失败: %s", exc)
+        # 用量相关配置（开关/推送时间）可能变化，清空缓存时间让下次立即查询。
+        on_usage = getattr(self, "_on_usage_config_changed", None)
+        if callable(on_usage):
+            try:
+                on_usage()
+            except Exception as exc:  # noqa: BLE001 - 用量刷新异常不影响配置保存
+                self.logger.warning("重置 Token 用量缓存失败: %s", exc)
 
     async def _web_metrics(self):
         """Prometheus 文本指标端点（text/plain）。"""
@@ -419,6 +426,9 @@ class WebMixin:
         if action == "refresh_balance":
             await self._refresh_balance(force=True)
             return {"ok": True, "action": action, "balance": self._balance_payload()}
+        if action == "refresh_usage":
+            await self._refresh_usage(force=True)
+            return {"ok": True, "action": action, "usage": self._usage_payload()}
         if action == "run_cycle":
             await self._run_probe_cycle()
             return {
@@ -682,13 +692,14 @@ class WebMixin:
 
     def _dashboard_payload(self) -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
-        # 看板轮询顺带触发到期后的后台余额刷新（不阻塞本次响应）。
-        schedule_balance = getattr(self, "_schedule_balance_refresh", None)
-        if callable(schedule_balance):
-            try:
-                schedule_balance()
-            except Exception:  # noqa: BLE001
-                pass
+        # 看板轮询顺带触发到期后的后台刷新（不阻塞本次响应）。
+        for hook_name in ("_schedule_balance_refresh", "_schedule_usage_refresh"):
+            hook = getattr(self, hook_name, None)
+            if callable(hook):
+                try:
+                    hook()
+                except Exception:  # noqa: BLE001
+                    pass
         now = time.time()
         targets: list[dict[str, Any]] = []
         for tgt in self._targets:
@@ -744,5 +755,6 @@ class WebMixin:
             "system": self._system_snapshot(),
             "trend": self._trend_payload(now),
             "balance": self._balance_payload(),
+            "usage": self._usage_payload(),
             "now": now,
         }

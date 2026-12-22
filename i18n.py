@@ -198,6 +198,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_status · 运行状态\n"
             "/wd_sys · 服务器状态\n"
             "/wd_balance · 模型余额\n"
+            "/wd_usage [范围] · 词元用量\n"
             "/wd_probe [目标] · 立即探活\n"
             "/wd_list · 平台实例\n"
             "/wd_stats · 掉线统计\n"
@@ -218,7 +219,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_help · 本帮助\n"
             "\n"
             "【中文别名】把 /wd_ 换成 /看门狗：\n"
-            "/看门狗状态 /看门狗系统 /看门狗余额 /看门狗探测\n"
+            "/看门狗状态 /看门狗系统 /看门狗余额 /词元用量 /看门狗探测\n"
             "/看门狗列表 /看门狗统计 /看门狗报告\n"
             "/看门狗历史 /看门狗诊断 /看门狗检查\n"
             "/看门狗导出 /看门狗测试 /看门狗绑定\n"
@@ -335,6 +336,31 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "chk_escalate_bad": "escalate_stages 项无效：{detail}",
         "chk_daily_time_bad": "daily_summary_time 应为 HH:MM，当前：{value}",
         "chk_weekly_time_bad": "weekly_summary_time 应为 HH:MM，当前：{value}",
+        "chk_usage_daily_time_bad": "usage_daily_time 应为 HH:MM，当前：{value}",
+        "chk_usage_weekly_time_bad": "usage_weekly_time 应为 HH:MM，当前：{value}",
+        "cmd_usage_header": "🐕 看门狗监控 · Token 用量（{label}）",
+        "cmd_usage_disabled": "Token 用量统计未启用（可在设置中开启 usage_enable）。",
+        "cmd_usage_empty": "该时间段暂无 Token 用量记录。",
+        "cmd_usage_error": "读取 Token 用量失败：{error}",
+        "cmd_usage_bad_range": "未知范围：{value}（可选 today / yesterday / 7d）",
+        "cmd_usage_total": "合计：{total} tokens · 调用 {calls} 次（成功 {success}）",
+        "cmd_usage_breakdown": "输入 {input}（未缓存 {other} / 缓存 {cached}，命中率 {rate}）· 输出 {output}",
+        "cmd_usage_by_model": "按模型：",
+        "cmd_usage_by_session": "按会话（Top {limit}）：",
+        "cmd_usage_by_plugin": "按插件（Top {limit}）：",
+        "cmd_usage_item": "- {name}：{tokens} tokens · {calls} 次",
+        "cmd_usage_updated": "更新时间：{time}",
+        "usage_range_today": "今日",
+        "usage_range_yesterday": "昨日",
+        "usage_range_7d": "近 7 天",
+        "usage_unknown_model": "未知模型",
+        "usage_unknown_session": "未知会话",
+        "usage_main_flow": "主流程",
+        "usage_push_daily_title": "看门狗 · Token 用量日报（{date}）",
+        "usage_push_weekly_title": "看门狗 · Token 用量周报（{date}）",
+        "usage_push_yesterday": "昨日（{date}）：{total} tokens · 调用 {calls} 次（成功 {success}）",
+        "usage_push_week": "近 7 天（{start} ~ {end}）：{total} tokens · 调用 {calls} 次（成功 {success}）",
+        "usage_push_avg": "近 7 天日均：{avg} tokens",
         "chk_quiet_bad": "quiet_hours 格式无效：{value}",
         "chk_maintenance_bad": "maintenance_windows 格式无效：{value}",
         "chk_channel": "渠道配置：{detail}",
@@ -514,6 +540,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_status · Runtime status\n"
             "/wd_sys · Server status\n"
             "/wd_balance · Model balance\n"
+            "/wd_usage [range] · Token usage\n"
             "/wd_probe [target] · Probe now\n"
             "/wd_list · Platform instances\n"
             "/wd_stats · Outage stats\n"
@@ -534,7 +561,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_help · This help\n"
             "\n"
             "[Chinese aliases] replace /wd_ with /看门狗:\n"
-            "/看门狗状态 /看门狗系统 /看门狗余额 /看门狗探测\n"
+            "/看门狗状态 /看门狗系统 /看门狗余额 /词元用量 /看门狗探测\n"
             "/看门狗列表 /看门狗统计 /看门狗报告\n"
             "/看门狗历史 /看门狗诊断 /看门狗检查\n"
             "/看门狗导出 /看门狗测试 /看门狗绑定\n"
@@ -651,6 +678,31 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "chk_escalate_bad": "Invalid escalate_stages item: {detail}",
         "chk_daily_time_bad": "daily_summary_time must be HH:MM, got: {value}",
         "chk_weekly_time_bad": "weekly_summary_time must be HH:MM, got: {value}",
+        "chk_usage_daily_time_bad": "usage_daily_time must be HH:MM, got: {value}",
+        "chk_usage_weekly_time_bad": "usage_weekly_time must be HH:MM, got: {value}",
+        "cmd_usage_header": "🐕 Watchdog · Token usage ({label})",
+        "cmd_usage_disabled": "Token usage stats are disabled (enable usage_enable in settings).",
+        "cmd_usage_empty": "No token usage in this period.",
+        "cmd_usage_error": "Failed to read token usage: {error}",
+        "cmd_usage_bad_range": "Unknown range: {value} (available: today / yesterday / 7d)",
+        "cmd_usage_total": "Total: {total} tokens · {calls} calls ({success} succeeded)",
+        "cmd_usage_breakdown": "Input {input} (uncached {other} / cached {cached}, hit rate {rate}) · Output {output}",
+        "cmd_usage_by_model": "By model:",
+        "cmd_usage_by_session": "By session (Top {limit}):",
+        "cmd_usage_by_plugin": "By plugin (Top {limit}):",
+        "cmd_usage_item": "- {name}: {tokens} tokens · {calls} calls",
+        "cmd_usage_updated": "Updated: {time}",
+        "usage_range_today": "today",
+        "usage_range_yesterday": "yesterday",
+        "usage_range_7d": "last 7 days",
+        "usage_unknown_model": "unknown model",
+        "usage_unknown_session": "unknown session",
+        "usage_main_flow": "main flow",
+        "usage_push_daily_title": "Watchdog · Token usage daily report ({date})",
+        "usage_push_weekly_title": "Watchdog · Token usage weekly report ({date})",
+        "usage_push_yesterday": "Yesterday ({date}): {total} tokens · {calls} calls ({success} succeeded)",
+        "usage_push_week": "Last 7 days ({start} ~ {end}): {total} tokens · {calls} calls ({success} succeeded)",
+        "usage_push_avg": "Last 7 days daily average: {avg} tokens",
         "chk_quiet_bad": "Invalid quiet_hours: {value}",
         "chk_maintenance_bad": "Invalid maintenance_windows: {value}",
         "chk_channel": "Channel config: {detail}",

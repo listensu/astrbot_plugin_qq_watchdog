@@ -253,6 +253,52 @@
     "hint": "本地时间；当天到点后的首轮探活周期发送一次。",
     "collapsed": true
   },
+  "usage_enable": {
+    "description": "Token 用量统计",
+    "type": "bool",
+    "default": true,
+    "hint": "读取 AstrBot 的模型请求账本（chat_usage：chat_request_stats 与历史 provider_stats），在看板与 /wd_usage（中文 /词元用量）展示今日 / 昨日 / 近 7 天的 Token 用量与按模型 / 会话 / 插件的明细。",
+    "collapsed": true
+  },
+  "usage_daily_enable": {
+    "description": "Token 用量每日推送",
+    "type": "bool",
+    "default": false,
+    "hint": "每天到点后把昨日与近 7 天的 Token 用量明细经现有告警渠道推送一次。",
+    "collapsed": true
+  },
+  "usage_daily_time": {
+    "description": "用量日报发送时间（HH:MM）",
+    "type": "string",
+    "default": "09:00",
+    "placeholder": "09:00",
+    "hint": "本地时间；当天到点后的首轮探活周期发送一次。",
+    "collapsed": true
+  },
+  "usage_weekly_enable": {
+    "description": "Token 用量每周推送",
+    "type": "bool",
+    "default": false,
+    "hint": "每周指定星期到点后把近 7 天（含昨日）的 Token 用量明细经现有告警渠道推送一次。",
+    "collapsed": true
+  },
+  "usage_weekly_weekday": {
+    "description": "用量周报发送星期",
+    "type": "string",
+    "default": "mon",
+    "options": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    "labels": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    "hint": "本地时间；配合上面的周报开关与发送时间。",
+    "collapsed": true
+  },
+  "usage_weekly_time": {
+    "description": "用量周报发送时间（HH:MM）",
+    "type": "string",
+    "default": "09:00",
+    "placeholder": "09:00",
+    "hint": "本地时间；当天到点后的首轮探活周期发送一次。",
+    "collapsed": true
+  },
   "watch_target": {
     "description": "被监控端（适配器类型或机器人实例 ID）",
     "type": "string",

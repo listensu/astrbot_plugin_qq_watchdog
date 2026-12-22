@@ -62,6 +62,7 @@ from .alert_mixin import AlertMixin
 from .balance import build_balance_queries
 from .balance_mixin import BalanceMixin
 from .config_mixin import ConfigMixin
+from .usage_mixin import UsageMixin
 from .watch_mixin import WatchMixin
 from .web_mixin import WebMixin
 
@@ -71,6 +72,7 @@ COMMAND_ALIASES: dict[str, set[str]] = {
     "wd_status": {"看门狗状态"},
     "wd_sys": {"看门狗系统"},
     "wd_balance": {"看门狗余额"},
+    "wd_usage": {"词元用量"},
     "wd_probe": {"看门狗探测"},
     "wd_list": {"看门狗列表"},
     "wd_bind": {"看门狗绑定"},
@@ -92,7 +94,7 @@ COMMAND_ALIASES: dict[str, set[str]] = {
 
 
 class QQWatchdogPlugin(
-    ConfigMixin, WatchMixin, AlertMixin, WebMixin, BalanceMixin, Star
+    ConfigMixin, WatchMixin, AlertMixin, WebMixin, BalanceMixin, UsageMixin, Star
 ):
     """监控 OneBot/aiocqhttp 在线状态的多渠道告警插件。
 
@@ -210,6 +212,14 @@ class QQWatchdogPlugin(
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
         self._balance_task = None
+        usage_task = getattr(self, "_usage_task", None)
+        if usage_task and not usage_task.done():
+            usage_task.cancel()
+            try:
+                await usage_task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+        self._usage_task = None
         self.store.flush()
         self.logger.info("监控已停止")
 
@@ -1007,6 +1017,14 @@ class QQWatchdogPlugin(
         weekly_time = str(self._cfg("weekly_summary_time", "09:00") or "")
         if weekly_time and _parse_hhmm(weekly_time) is None:
             issues.append(t("chk_weekly_time_bad", locale, value=weekly_time))
+        usage_daily_time = str(self._cfg("usage_daily_time", "09:00") or "")
+        if usage_daily_time and _parse_hhmm(usage_daily_time) is None:
+            issues.append(t("chk_usage_daily_time_bad", locale, value=usage_daily_time))
+        usage_weekly_time = str(self._cfg("usage_weekly_time", "09:00") or "")
+        if usage_weekly_time and _parse_hhmm(usage_weekly_time) is None:
+            issues.append(
+                t("chk_usage_weekly_time_bad", locale, value=usage_weekly_time)
+            )
         quiet_bad = _quiet_config_error(self._cfg("quiet_hours", ""))
         if quiet_bad:
             issues.append(t("chk_quiet_bad", locale, value=quiet_bad))
@@ -1142,6 +1160,14 @@ class QQWatchdogPlugin(
                 self._cfg("weekly_summary_weekday", "mon") or "mon"
             ),
             "weekly_summary_time": str(self._cfg("weekly_summary_time", "09:00")),
+            "usage_enable": bool(self._cfg("usage_enable", True)),
+            "usage_daily_enable": bool(self._cfg("usage_daily_enable", False)),
+            "usage_daily_time": str(self._cfg("usage_daily_time", "09:00")),
+            "usage_weekly_enable": bool(self._cfg("usage_weekly_enable", False)),
+            "usage_weekly_weekday": str(
+                self._cfg("usage_weekly_weekday", "mon") or "mon"
+            ),
+            "usage_weekly_time": str(self._cfg("usage_weekly_time", "09:00")),
             "quiet_hours": str(self._cfg("quiet_hours", "")),
             "maintenance_windows": str(self._cfg("maintenance_windows", "")),
             "connectivity_check_enable": bool(
@@ -1352,6 +1378,16 @@ class QQWatchdogPlugin(
         locale = await self._locale(event)
         payload = await self._refresh_balance(force=True)
         yield event.plain_result(self._format_balance_text(payload, locale))
+
+    @filter.command("wd_usage", alias=COMMAND_ALIASES["wd_usage"])
+    async def cmd_usage(self, event: AstrMessageEvent, period: str = "") -> None:
+        """查看 AstrBot 的 Token 用量明细（today / yesterday / 7d）。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
+            return
+        locale = await self._locale(event)
+        payload = await self._refresh_usage(force=True)
+        yield event.plain_result(self._format_usage_text(payload, locale, period))
 
     # ------------------------------------------------------------------
     async def _locale(self, event: AstrMessageEvent) -> str:

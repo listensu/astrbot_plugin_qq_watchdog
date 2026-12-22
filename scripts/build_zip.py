@@ -20,6 +20,8 @@ WHITELIST = [
     "web_mixin.py",
     "balance_mixin.py",
     "balance.py",
+    "usage_mixin.py",
+    "usage.py",
     "sysinfo.py",
     "state_machine.py",
     "probe.py",

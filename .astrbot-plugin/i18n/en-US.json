@@ -326,6 +326,30 @@
     "admins_only": {
       "description": "Admin-only commands",
       "hint": "Recommended to prevent regular members from misusing commands."
+    },
+    "usage_enable": {
+      "description": "Token usage stats",
+      "hint": "Reads AstrBot's model request ledger (chat_usage: chat_request_stats plus legacy provider_stats) and shows today / yesterday / last 7 days token usage with per-model / per-session / per-plugin breakdowns in the dashboard and /wd_usage."
+    },
+    "usage_daily_enable": {
+      "description": "Daily token usage push",
+      "hint": "Every day at the configured time, push yesterday and last-7-day token usage details through the existing alert channels."
+    },
+    "usage_daily_time": {
+      "description": "Daily usage report time (HH:MM)",
+      "hint": "Local time; sent once on the first probe cycle after the time is reached."
+    },
+    "usage_weekly_enable": {
+      "description": "Weekly token usage push",
+      "hint": "Every week on the selected weekday at the configured time, push last-7-day (including yesterday) token usage details through the existing alert channels."
+    },
+    "usage_weekly_weekday": {
+      "description": "Weekly usage report weekday",
+      "hint": "Local time; used together with the weekly switch and time above."
+    },
+    "usage_weekly_time": {
+      "description": "Weekly usage report time (HH:MM)",
+      "hint": "Local time; sent once on the first probe cycle after the time is reached."
     }
   }
 }

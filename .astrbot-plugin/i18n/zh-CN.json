@@ -326,6 +326,30 @@
     "admins_only": {
       "description": "命令仅管理员可用",
       "hint": "建议开启，避免普通成员误操作。"
+    },
+    "usage_enable": {
+      "description": "Token 用量统计",
+      "hint": "读取 AstrBot 的模型请求账本，在看板与 /wd_usage（中文 /词元用量）展示今日 / 昨日 / 近 7 天的 Token 用量与按模型 / 会话 / 插件的明细。"
+    },
+    "usage_daily_enable": {
+      "description": "Token 用量每日推送",
+      "hint": "每天到点后把昨日与近 7 天的 Token 用量明细经现有告警渠道推送一次。"
+    },
+    "usage_daily_time": {
+      "description": "用量日报发送时间（HH:MM）",
+      "hint": "本地时间；当天到点后的首轮探活周期发送一次。"
+    },
+    "usage_weekly_enable": {
+      "description": "Token 用量每周推送",
+      "hint": "每周指定星期到点后把近 7 天（含昨日）的 Token 用量明细经现有告警渠道推送一次。"
+    },
+    "usage_weekly_weekday": {
+      "description": "用量周报发送星期",
+      "hint": "本地时间；配合上面的周报开关与发送时间。"
+    },
+    "usage_weekly_time": {
+      "description": "用量周报发送时间（HH:MM）",
+      "hint": "本地时间；当天到点后的首轮探活周期发送一次。"
     }
   }
 }

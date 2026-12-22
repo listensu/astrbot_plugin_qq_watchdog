@@ -300,6 +300,11 @@
   .balance-panel { margin-bottom: 16px; }
   .sys-value.balance-low { color: #fbbf24; }
   .balance-err { color: #fda4af; }
+  .usage-panel { margin-bottom: 16px; }
+  .usage-list { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+  .usage-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .usage-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .usage-row-val { flex: none; color: var(--muted-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* ---------- trends ---------- */
   .trend-panel { margin-top: 0; margin-bottom: 16px; }
@@ -638,6 +643,19 @@
     </div>
   </section>
 
+  <section class="panel usage-panel" aria-label="Token 用量" id="usagePanel">
+    <div class="panel-head">
+      <h2>Token 用量 <span class="panel-sub">来自 AstrBot 模型请求账本（含历史记录）</span></h2>
+      <div class="section-actions">
+        <span class="count-pill" id="usageUpdated">加载中…</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="refresh_usage">刷新用量</button>
+      </div>
+    </div>
+    <div id="usageContent">
+      <div class="sys-loading">正在统计 Token 用量…</div>
+    </div>
+  </section>
+
   <section class="hero">
     <svg class="hero-art" viewBox="0 0 270 230" aria-hidden="true">
       <circle cx="185" cy="116" r="78" fill="rgba(59,130,246,.14)" />
@@ -819,6 +837,16 @@
       desc: "读取 AstrBot 已配置的模型提供商并查询账户余额；其他厂商可自定义余额接口",
       open: false,
       keys: ["balance_enable", "balance_refresh_interval", "balance_alert_threshold", "balance_custom"]
+    },
+    {
+      id: "usage",
+      title: "Token 用量",
+      desc: "读取 AstrBot 模型请求账本统计 Token 用量；可设每日 / 每周定时推送",
+      open: false,
+      keys: [
+        "usage_enable", "usage_daily_enable", "usage_daily_time",
+        "usage_weekly_enable", "usage_weekly_weekday", "usage_weekly_time"
+      ]
     },
     {
       id: "channels",
@@ -1270,6 +1298,80 @@
     box.innerHTML = '<div class="sys-grid">' + cards.join("") + "</div>" + errHtml;
   }
 
+  function fmtTokens(value) {
+    const n = Number(value || 0);
+    return Number.isFinite(n) ? n.toLocaleString("zh-CN") : "0";
+  }
+
+  function fmtRate(rate) {
+    if (rate === null || rate === undefined) return "—";
+    const n = Number(rate);
+    return Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "—";
+  }
+
+  function usageSummaryCard(label, summary, sub) {
+    const data = summary && typeof summary === "object" ? summary : {};
+    const calls = Number(data.calls || 0);
+    const body = '<div class="sys-main"><span class="sys-value">' + esc(fmtTokens(data.total)) +
+      '</span><span class="sys-unit">tokens</span></div>' +
+      '<div class="sys-kv"><span>调用 <b>' + esc(fmtTokens(calls)) + "</b> 次</span>" +
+      "<span>成功 <b>" + esc(fmtTokens(data.success)) + "</b></span></div>";
+    const meta = calls
+      ? "输入 " + esc(fmtTokens(data.input)) + "（未缓存 " + esc(fmtTokens(data.input_other)) +
+        " / 缓存 " + esc(fmtTokens(data.input_cached)) + "，命中 " + esc(fmtRate(data.cache_hit_rate)) +
+        "）· 输出 " + esc(fmtTokens(data.output))
+      : "暂无记录";
+    return sysCard(label, sub || "", body, meta);
+  }
+
+  function usageListCard(title, items, unknownText) {
+    const list = Array.isArray(items) ? items : [];
+    const rows = list.map((item) => {
+      const raw = item && item.name ? String(item.name) : "";
+      const name = raw || unknownText;
+      return '<div class="usage-row"><span class="usage-row-name" title="' + esc(name) + '">' +
+        esc(name) + '</span><span class="usage-row-val">' + esc(fmtTokens(item && item.total)) +
+        " · " + esc(fmtTokens(item && item.calls)) + " 次</span></div>";
+    }).join("");
+    const body = rows
+      ? '<div class="usage-list">' + rows + "</div>"
+      : '<div class="sys-kv"><span>暂无记录</span></div>';
+    return sysCard(title, "近 7 天", body, "");
+  }
+
+  function renderUsage(d) {
+    const box = $("usageContent");
+    if (!box) return;
+    const updated = $("usageUpdated");
+    const u = d && d.usage && typeof d.usage === "object" ? d.usage : null;
+    if (!u || !u.enabled) {
+      if (updated) updated.textContent = "未启用";
+      box.innerHTML = '<div class="sys-empty">Token 用量统计未启用，可在「设置 → Token 用量」中开启</div>';
+      return;
+    }
+    if (!u.updated_at) {
+      if (updated) updated.textContent = u.error ? "读取失败" : "统计中…";
+      box.innerHTML = u.error
+        ? '<div class="sys-empty">读取 Token 用量失败：' + esc(u.error) + "</div>"
+        : '<div class="sys-loading">正在统计 Token 用量…</div>';
+      return;
+    }
+    if (updated) updated.textContent = "更新于 " + fmtClock(u.updated_at) + (u.stale ? " · 刷新中…" : "");
+    const week = u.week || {};
+    const summary = '<div class="sys-grid">' +
+      usageSummaryCard("今日", u.today, "今日") +
+      usageSummaryCard("昨日", u.yesterday, "昨日") +
+      usageSummaryCard("近 7 天", week, "前 7 个完整自然日") +
+      "</div>";
+    const detail = '<div class="sys-grid" style="margin-top:10px">' +
+      usageListCard("按模型", week.models, "未知模型") +
+      usageListCard("按会话", week.sessions, "未知会话") +
+      usageListCard("按插件", week.plugins, "主流程") +
+      "</div>";
+    box.innerHTML = summary + detail +
+      (u.error ? '<div class="sys-meta">' + esc(u.error) + "</div>" : "");
+  }
+
   function renderHero(d) {
     const targets = Array.isArray(d.targets) ? d.targets : [];
     const channels = Array.isArray(d.channels) ? d.channels : [];
@@ -1440,6 +1542,7 @@
     renderSystem(d);
     renderTrend(d);
     renderBalance(d);
+    renderUsage(d);
     renderHero(d);
     renderStats(d);
     renderTargets(d);
@@ -1907,6 +2010,7 @@
     if ($("sysUpdated")) $("sysUpdated").textContent = "等待连接";
     if ($("sysContent")) $("sysContent").innerHTML = '<div class="sys-empty">等待从 AstrBot WebUI 打开此视图</div>';
     if ($("balanceContent")) $("balanceContent").innerHTML = '<div class="sys-empty">等待从 AstrBot WebUI 打开此视图</div>';
+    if ($("usageContent")) $("usageContent").innerHTML = '<div class="sys-empty">等待从 AstrBot WebUI 打开此视图</div>';
     $("targets").innerHTML = '<div class="panel" style="grid-column:1/-1;margin-top:0"><div class="empty">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>' +
       "请从 AstrBot WebUI 中打开此视图</div></div>";
@@ -1951,6 +2055,7 @@
     if (payload.action === "test") return "测试告警已发送";
     if (payload.action === "run_cycle") return "已完成一轮探活";
     if (payload.action === "refresh_balance") return "模型余额已刷新";
+    if (payload.action === "refresh_usage") return "Token 用量已刷新";
     return "操作完成";
   }
 

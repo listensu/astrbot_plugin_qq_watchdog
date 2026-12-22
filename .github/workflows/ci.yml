@@ -20,7 +20,7 @@ jobs:
         run: >-
           mypy --ignore-missing-imports --follow-imports=silent
           state_machine.py dispatcher.py store.py i18n.py probe.py group_watch.py
-          balance.py
+          balance.py usage.py
 
   package:
     runs-on: ubuntu-latest

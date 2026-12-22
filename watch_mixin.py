@@ -535,6 +535,7 @@ class WatchMixin:
         jobs = (
             ("每日摘要", self._maybe_daily_summary),
             ("周报", self._maybe_weekly_summary),
+            ("用量推送", self._maybe_usage_push),
         )
         for label, fn in jobs:
             try:
