@@ -160,7 +160,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "（累计 ↑ {sent_total} / ↓ {recv_total}）\n"
         ),
         "cmd_sys_proc": (
-            "AstrBot 进程：PID {pid} · CPU {cpu}%（占整机）"
+            "主进程：PID {pid} · CPU {cpu}%（占整机）"
             "· 内存 {rss}（{mem_percent}%）· 线程 {threads} · 运行 {uptime}\n"
         ),
         "cmd_sys_data": "插件数据目录：{size}\n",
@@ -498,7 +498,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             " (total ↑ {sent_total} / ↓ {recv_total})\n"
         ),
         "cmd_sys_proc": (
-            "AstrBot process: PID {pid} · CPU {cpu}% (of host)"
+            "Main process: PID {pid} · CPU {cpu}% (of host)"
             " · mem {rss} ({mem_percent}%) · threads {threads} · uptime {uptime}\n"
         ),
         "cmd_sys_data": "Plugin data dir: {size}\n",

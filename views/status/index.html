@@ -1072,9 +1072,9 @@
     } else {
       cards.push(sysCard("磁盘（数据分区）", "", '<div class="sys-kv"><span>无法读取磁盘信息</span></div>', ""));
     }
-    // AstrBot process
+    // Main process
     cards.push(sysCard(
-      "AstrBot 进程",
+      "主进程",
       proc.pid ? "PID " + proc.pid : "",
       '<div class="sys-kv">' +
         "<span>内存 <b>" + fmtBytes(proc.rss_bytes) + "</b></span>" +
