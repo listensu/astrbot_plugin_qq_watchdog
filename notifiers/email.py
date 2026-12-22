@@ -1,14 +1,15 @@
 """B 类渠道：邮件（SMTP，异步）。
 
-使用 aiosmtplib（FR-4 B / §6.2），遵守"网络请求一律异步"原则，不用 requests。
+使用标准库 smtplib 配合 asyncio.to_thread 在线程池发送，不阻塞事件循环、不引入第三方依赖
+（原先的 aiosmtplib 在部分部署环境未随插件一起安装，导致邮件渠道实际不可用）。
 支持 SSL(465) / STARTTLS(587) / 明文，多收件人。凭据不被记录到日志（§11）。
 """
 
 from __future__ import annotations
 
 import asyncio
+import smtplib
 from email.message import EmailMessage
-from typing import Any
 
 from astrbot.api import logger
 
@@ -53,33 +54,37 @@ class EmailNotifier(BaseNotifier):
         self.use_ssl = bool(use_ssl)
         self.timeout = max(0.1, float(timeout))
 
+    def _send_sync(self, msg: EmailMessage) -> None:
+        """在线程池中执行的同步 SMTP 发送（SSL / STARTTLS / 明文）。"""
+        if self.use_ssl and not self.use_tls:
+            server: smtplib.SMTP = smtplib.SMTP_SSL(
+                self.smtp_host, self.smtp_port, timeout=self.timeout
+            )
+        else:
+            server = smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=self.timeout)
+        with server:
+            server.ehlo()
+            if self.use_tls and not self.use_ssl:
+                server.starttls()
+                server.ehlo()
+            if self.username:
+                server.login(self.username, self.password)
+            server.send_message(msg, from_addr=self.sender, to_addrs=self.recipients)
+
     async def send(self, title: str, text: str) -> bool:
         if not self.smtp_host or not self.recipients:
             logger.warning("[email] SMTP 主机或收件人为空，跳过")
             return False
         try:
-            import aiosmtplib  # 延迟导入，未安装时给出明确错误而非导入崩溃
-
             msg = EmailMessage()
             msg["Subject"] = title
             msg["From"] = self.sender
             msg["To"] = ", ".join(self.recipients)
             msg.set_content(text)
 
-            kwargs: dict[str, Any] = {
-                "hostname": self.smtp_host,
-                "port": self.smtp_port,
-                "username": self.username or None,
-                "password": self.password or None,
-                "timeout": self.timeout,
-            }
-            if self.use_ssl and not self.use_tls:
-                kwargs["use_tls"] = True  # aiosmtplib 用 use_tls 表示 SSL
-            else:
-                kwargs["start_tls"] = self.use_tls
-                kwargs["use_tls"] = False
-
-            await asyncio.wait_for(aiosmtplib.send(msg, **kwargs), timeout=self.timeout)
+            await asyncio.wait_for(
+                asyncio.to_thread(self._send_sync, msg), timeout=self.timeout
+            )
             logger.info("[email] 告警已发送至 %d 位收件人", len(self.recipients))
             return True
         except asyncio.TimeoutError:

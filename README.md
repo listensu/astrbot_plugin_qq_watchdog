@@ -30,7 +30,7 @@
 
 1. 将 `astrbot_plugin_qq_watchdog.zip` 上传到 AstrBot WebUI → 插件管理；或把整个目录放入 `data/plugins/`（目录名必须为 `astrbot_plugin_qq_watchdog`）。
 2. 重启 AstrBot 或重载插件。
-3. 依赖：`httpx`、`aiosmtplib`（`httpx` 随 AstrBot 主环境已有，启用邮件需安装 `aiosmtplib`）。
+3. 依赖：`httpx`（随 AstrBot 主环境已有）；邮件渠道使用标准库 `smtplib`，无需额外安装第三方依赖。
 
 ## 🛠️ 快速配置
 
@@ -288,7 +288,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ## ⚠️ 兼容与升级
 
-- 需要 **AstrBot 4.30.0+**（已在 4.30.5 验证）、Python 3.10+；网络请求全部异步（`httpx` / `aiosmtplib`）。
+- 需要 **AstrBot 4.30.0+**（已在 4.30.5 验证）、Python 3.10+；网络请求全部异步（`httpx`；SMTP 使用标准库 `smtplib` 经 `asyncio.to_thread` 发送，不阻塞事件循环）。
 - v4.30.5 多机器人环境里 `meta.id` 是实例 ID，`aiocqhttp` 是适配器类型名；`watch_target` 两者都可填，插件会优先精确匹配实例 ID。
 - 多平台探活按实例 `meta().name` 分派：`aiocqhttp`（OneBot）走 `get_status`；`telegram` / `discord` / `slack` / `satori` / `kook` / `lark` / `dingtalk` / `misskey` 走各自客户端接口（`get_me`、`is_ready()`、`auth_test`、READY 帧、`get_bot_info`、飞书 bot info、`get_access_token`、`get_current_user`）；其他适配器保持原有 `get_status` / 心跳兜底。
 - **从旧版（v1.0 之前）升级**：旧版嵌套 `channels` 配置会被新 schema 删除，请先在 WebUI 按扁平字段重填渠道参数；数据目录 `state.json` 无需迁移。自 1.2.0 起持久化始终写入插件数据目录，不写插件自身目录。
@@ -305,7 +305,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 261 passed
+python -m pytest tests/ -q          # 265 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
@@ -337,6 +337,8 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 - 修复设置页保存地址 / Token / 群号后，群事件巡检器仍沿用旧配置的问题，现在保存即按新配置重建。
 - 修复看板「网络吞吐」把实时速率显示成百分比（如 `↑ 2531990.0%`）的问题：脚本里 `fmtRate` 被 Token 用量面板的同名函数覆盖（后者把小数 ×100 加 `%`），现将用量命中率格式化改名为 `fmtHitRate`，网络速率恢复为 `KB/s` 等字节速率显示。
+- 修复邮件告警实际发不出去的问题：邮件渠道原本依赖第三方 `aiosmtplib`，容器重建或直接解压部署时不会被自动安装，导致启动报依赖缺失且发送失败；现改用标准库 `smtplib` 配合 `asyncio.to_thread` 发送（支持 SSL / STARTTLS / 明文，行为不变），`requirements.txt` 仅保留 `httpx`。
+- 清理未引用代码与文案：删除 `store.clear_undelivered`、`probe.note_group_message`、`watch_mixin._escalate_due`、`platform_health.ONEBOT_ADAPTERS` 以及中英文各 5 个无引用文案键（`cmd_pending`、`notifier_email_ok`、`notifier_webhook_ok`、`notifier_platform_ok`、`undelivered_saved`）。
 
 ### 升级说明
 

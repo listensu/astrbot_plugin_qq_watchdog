@@ -172,20 +172,20 @@ def test_escalate_due_rules(tmp_path, monkeypatch) -> None:
     snap = p.sm.snapshot
     snap.state = WatchState.OFFLINE.value
     snap.offline_since = now - 400
-    assert p._escalate_due(now) is True
-    assert p._escalate_due(now, muted=True) is False
+    assert p._next_escalation(now) is not None
+    assert p._next_escalation(now, muted=True) is None
     snap.acked = True
-    assert p._escalate_due(now) is False
+    assert p._next_escalation(now) is None
     snap.acked = False
     snap.escalated = True
-    assert p._escalate_due(now) is False
+    assert p._next_escalation(now) is None
     snap.escalated = False
     snap.offline_since = now - 100
-    assert p._escalate_due(now) is False
+    assert p._next_escalation(now) is None
     p2 = make_plugin(tmp_path, monkeypatch, {"escalate_after": 0})
     p2.sm.snapshot.state = WatchState.OFFLINE.value
     p2.sm.snapshot.offline_since = now - 9999
-    assert p2._escalate_due(now) is False
+    assert p2._next_escalation(now) is None
 
 
 def test_ack_suppresses_repeat_and_escalate(tmp_path, monkeypatch) -> None:
@@ -200,10 +200,10 @@ def test_ack_suppresses_repeat_and_escalate(tmp_path, monkeypatch) -> None:
     snap.last_alert_ts = now - 999
     snap.offline_since = now - 999
     assert p._repeat_alert_due(now) is True
-    assert p._escalate_due(now) is True
+    assert p._next_escalation(now) is not None
     snap.acked = True
     assert p._repeat_alert_due(now) is False
-    assert p._escalate_due(now) is False
+    assert p._next_escalation(now) is None
 
 
 def test_ack_command_and_recover_reset(tmp_path, monkeypatch) -> None:
@@ -476,7 +476,7 @@ def test_probe_group_activity_baseline_and_idle(monkeypatch) -> None:
     assert res2.ok is False and res2.method == "group"
     assert "group 10001" in res2.reason
     # 有新消息：恢复成功
-    probe.note_group_message("10001")
+    shared["10001"] = time.time()
     res3 = asyncio.run(probe.probe())
     assert res3.ok is True
 

@@ -272,12 +272,6 @@ class PlatformProbe:
         """由消息事件处理器调用，记录被监控端最近活跃时间（心跳兜底）。"""
         self.last_message_ts = time.time()
 
-    def note_group_message(self, group_id: str, ts: float | None = None) -> None:
-        """记录被监控群最近一条消息时间（群活跃度检测用）。"""
-        gid = str(group_id or "").strip()
-        if gid:
-            self.group_last_msg[gid] = time.time() if ts is None else float(ts)
-
     async def probe(self) -> ProbeResult:
         """按优先级依次尝试三种判定方式，返回首个成功结果。
 

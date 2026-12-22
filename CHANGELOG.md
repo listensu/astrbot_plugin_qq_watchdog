@@ -30,6 +30,8 @@
 
 - 保存设置后群事件巡检器未重建、继续使用旧地址 / 旧 Token / 旧群号的问题；现在保存即按最新配置重建。
 - 看板「网络吞吐」把实时速率显示成百分比（如 `↑ 2531990.0%`）的问题：`views/status/index.html` 中 `fmtRate` 被 Token 用量面板的同名函数覆盖（后者把小数 ×100 加 `%`），现将用量命中率格式化改名为 `fmtHitRate`，网络速率恢复为 `KB/s` 等字节速率显示。
+- 邮件告警渠道实际发不出去：原本依赖第三方 `aiosmtplib`，容器重建或解压部署时未被自动安装（启动日志报 `requirements.txt ... missing or mismatched (['aiosmtplib'])`）；现改用标准库 `smtplib` 配合 `asyncio.to_thread` 发送（SSL / STARTTLS / 明文与多收件人行为不变），`requirements.txt` 仅保留 `httpx`，无需额外安装依赖。
+- 清理未引用代码与文案：删除 `store.clear_undelivered`、`probe.note_group_message`、`watch_mixin._escalate_due`、`platform_health.ONEBOT_ADAPTERS` 及中英文各 5 个无引用文案键（`cmd_pending`、`notifier_email_ok`、`notifier_webhook_ok`、`notifier_platform_ok`、`undelivered_saved`）。
 
 ### 升级说明
 
@@ -40,7 +42,7 @@
 ### 下载与安装
 
 - **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，33 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
-- **依赖**：`httpx`、`aiosmtplib`（启用邮件渠道需安装 `aiosmtplib`）。
+- **依赖**：`httpx`（随 AstrBot 主环境已有）；邮件渠道使用标准库 `smtplib`，无需额外安装第三方依赖。
 - 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
 
 ### 协议端 HTTP 服务（容器部署要点）
@@ -60,7 +62,7 @@
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`be0ff20c01f5c0c3006b2a4773cc7bb943f62562cd1b0fed886e87638daa30ca`（198765 字节 / 33 文件）
+SHA-256：`6487fffacf17e064b6b7f57f83432b6350e41d5a15bcee269a88885d585bfcb4`（198971 字节 / 33 文件）
 
 ### 已知问题
 

@@ -471,12 +471,6 @@ class WatchMixin:
             return None
         return target_idx + 1, stages[target_idx][1]
 
-    def _escalate_due(
-        self, now: float, muted: bool = False, sm: WatchStateMachine | None = None
-    ) -> bool:
-        """是否该发“未确认升级通知”（兼容单级布尔接口）。"""
-        return self._next_escalation(now, muted=muted, sm=sm) is not None
-
     def _quiet_now(self, now: Any = None) -> bool:
         """当前是否处于静默（支持多段时段、生效星期、全天静默日期）。"""
         return _is_quiet_now(

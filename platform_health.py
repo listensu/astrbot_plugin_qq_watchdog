@@ -19,11 +19,6 @@ from typing import Callable
 
 import httpx
 
-#: OneBot 语义适配器（沿用 get_status / get_login_info 探活）。
-ONEBOT_ADAPTERS: frozenset[str] = frozenset(
-    {"aiocqhttp", "onebot", "onebot_v11", "napcat", "llonebot"}
-)
-
 #: 已提供专用探活器的适配器类型名（与 AstrBot meta().name 一致）。
 SUPPORTED_ADAPTERS: tuple[str, ...] = (
     "telegram",

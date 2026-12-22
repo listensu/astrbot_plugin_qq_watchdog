@@ -182,11 +182,6 @@ class WatchStore:
         data["undelivered"] = items[-MAX_EVENTS:]
         self.save(data)
 
-    def clear_undelivered(self) -> None:
-        data = self.load()
-        data["undelivered"] = []
-        self.save(data)
-
     def set_undelivered(self, items: list[dict[str, Any]]) -> None:
         """整体写回未送达告警队列（补发后保留仍失败的条目）。"""
         data = self.load()
