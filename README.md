@@ -16,9 +16,10 @@
 - **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签；支持 `webhook_template` 自定义 JSON 请求体模板与 `webhook_sign_enable` HMAC-SHA256 签名（`X-Watchdog-Timestamp` / `X-Watchdog-Signature`）。
 - **告警体验**：冷却与静默时段、计划维护窗口（`maintenance_windows`，窗口内暂停全部告警含紧急）、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要与每周周报（`weekly_summary_*`）、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
-- **运维工具**：`/wd_sys` `/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
+- **运维工具**：`/wd_sys` `/wd_balance` `/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
 - **服务器状态**：状态看板顶部展示主机 CPU / 内存 / 磁盘（数据分区）使用率与进度条、AstrBot 进程内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；Linux/macOS 额外显示 1/5/15 分钟负载均值（Windows 不显示）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。聊天里可发 `/wd_sys`（`/看门狗系统`）随时查看主机 CPU / 内存 / 磁盘、AstrBot 进程占用、网络速率与插件数据目录大小。
 - **运行趋势**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一个点，保留最近 240 点）与近 7 天可用率柱状图。
+- **模型余额**：读取 AstrBot 已配置的对话模型提供商并查询账户余额——内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter（按预设名或 API 域名自动识别）；其他厂商用 `balance_custom` 自定义 `名称=URL[|金额路径[|币种[|Token]]]`，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮，聊天可发 `/wd_balance`；`balance_alert_threshold` 可在余额不足时经现有渠道告警。
 - **断网归因**：检测到掉线时探测本机外网连通性（`connectivity_check_*`），区分「被监控端/适配器异常」与「本机断网」，写入告警正文「原因判定」、模板 `{cause}`、聚合告警与看板目标标签；每个离线周期只探测一次。
 - **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效。
 
@@ -51,6 +52,9 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | `maintenance_windows` | 空 | 计划维护窗口（如 `2026-12-25 02:00-03:00`，逗号/换行分隔）；窗口内暂停所有告警但仍探活与统计 |
 | `weekly_summary_enable` / `weekly_summary_weekday` / `weekly_summary_time` | 关 / `mon` / `09:00` | 每周定时周报（近 7 天与近 30 天可用率/掉线次数/离线时长） |
 | `connectivity_check_enable` / `connectivity_check_urls` / `connectivity_timeout` | 开 / 内置两地址 / 3 | 掉线归因：探测本机外网连通性并写入告警「原因判定」与看板 |
+| `balance_enable` / `balance_refresh_interval` | 开 / 300 | 模型余额查询开关与后台刷新周期（秒，最小 30） |
+| `balance_alert_threshold` | 0 | 任一模型账户余额不高于该值时经现有渠道告警一次（0=关闭，冷却同 `alert_cooldown`） |
+| `balance_custom` | `[]` | 自定义厂商余额接口，每项 `名称=URL[|金额路径[|币种[|Token]]]`，见下方「模型余额查询」 |
 | `escalate_after` / `escalate_channels` | 0 / `platform,email` | 未确认升级时长（0=关闭）与升级渠道（默认随主渠道：平台优先、邮件兜底） |
 | `admins_only` | `true` | 指令仅管理员可用，建议保持开启 |
 
@@ -191,6 +195,32 @@ PY
 | 协议端在宿主机，AstrBot 在容器 | `http://host.docker.internal:3000/get_status`（Linux 需为容器加 `extra_hosts: ["host.docker.internal:host-gateway"]`，或填 docker0 网关如 `172.17.0.1`） | `0.0.0.0` / **必填** |
 | 协议端在另一台机器 | `http://<服务器IP或域名>:3000/get_status` | `0.0.0.0` / **必填**，并限防火墙来源 |
 
+### 💰 模型余额查询
+
+AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()` 中已加载的对话模型提供商（预设名 `provider`、`api_base`、`key`），由插件后端直接向厂商余额接口查询。密钥只用于本次请求，不会出现在看板、命令回复、日志与导出数据中。
+
+**内置适配器**（按预设名 / 类型 / API 域名自动识别）：
+
+| 厂商 | 余额接口 | 展示字段 |
+| --- | --- | --- |
+| DeepSeek | `GET /user/balance`（`api_base` 根域名） | 总余额、充值余额、赠金 |
+| 小米 MiMo | `GET /v1/platform/balance` | 总可用、现金、赠金、冻结、可用授信 |
+| Moonshot | `GET /v1/users/me/balance` | 可用余额、现金、代金券 |
+| SiliconFlow | `GET /v1/user/info` | 总余额、充值余额 |
+| OpenRouter | `GET /api/v1/credits` | 总额 − 已用（USD） |
+
+**其他厂商**：在 `balance_custom` 中每项填一条 `名称=URL[|金额路径[|币种[|Token]]]`：
+
+- 金额路径是 JSON 点路径，支持 `a.b[0].c`；留空时自动识别 `total_available` / `balance` / `totalBalance` 等常见字段；
+- 币种默认 `CNY`（支持 `USD` / `EUR` 等，决定金额符号）；
+- Token 可省略：按名称（等于 provider id / 预设名 / 模型名）或 URL 域名自动匹配 AstrBot 已配置提供商的密钥，也可在末尾直接写 Token；
+- 名称命中已配置提供商时，自定义接口会覆盖内置适配器；
+- 示例：`MyVendor=https://api.example.com/balance|data.balance|CNY`、`MyVendor=https://api.example.com/balance|data.balance|USD|sk-xxx`
+
+**查看与告警**：看板「模型余额」面板展示各提供商余额与明细，点「刷新余额」立即查询；聊天发 `/wd_balance`（`/看门狗余额`）；`/wd_check` 会校验 `balance_custom` 格式。`balance_alert_threshold` 大于 0 时，任一账户余额不高于阈值即经现有告警渠道提醒（受静默时段、维护窗口与 `alert_cooldown` 约束）。每次刷新会在日志记录一行汇总（只含金额与错误）。
+
+> 余额是厂商账户 / API Key 的**金额**，不是 token 数量；各厂商返回币种可能不同。查询失败（401/403、超时等）会在卡片与命令中显示原因，不影响 QQ 监控。容器 / 远程部署时由 AstrBot 容器发起请求，需保证容器可访问对应厂商域名。
+
 ## 📝 指令
 
 默认仅管理员可用（`admins_only=true`），英文与中文命令等价：
@@ -199,6 +229,7 @@ PY
 | --- | --- |
 | `/wd_status` · `/看门狗状态` | 查看目标状态、连续失败/成功、最近探活、今日掉线与未送达、渠道健康 |
 | `/wd_sys` · `/看门狗系统` | 查看服务器状态：主机 CPU / 内存 / 磁盘、AstrBot 进程 CPU / 内存 / 线程、网络速率、插件数据目录占用 |
+| `/wd_balance` · `/看门狗余额` | 查询 AstrBot 已配置模型提供商的账户余额（立即刷新） |
 | `/wd_probe [目标]` · `/看门狗探测` | 对目标跑一次真实探活并输出结果（纯诊断，不改状态不告警） |
 | `/wd_list` · `/看门狗列表` | 列出已加载的平台实例并标出当前监控项 |
 | `/wd_bind <渠道>` · `/看门狗绑定` | 绑定当前会话为平台渠道目标（`qq_official` / `webchat`） |
@@ -241,7 +272,7 @@ PY
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 199 passed
+python -m pytest tests/ -q          # 219 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
@@ -256,12 +287,13 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ### 新增
 
+- **模型余额查询**：新增 `balance_enable` / `balance_refresh_interval` / `balance_alert_threshold` / `balance_custom` 配置与 `/wd_balance`（`/看门狗余额`）命令。读取 AstrBot 已配置的对话模型提供商，内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter 余额适配器（按预设名或 API 域名自动识别），其他厂商可在 `balance_custom` 用 `名称=URL[|金额路径[|币种[|Token]]]` 自定义，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮；余额不高于阈值时经现有渠道告警。
 - **OneBot HTTP Token 鉴权**：新增配置项 `http_token`。协议端 HTTP 服务器启用 Token 后，探活 `/get_status`、`get_login_info` 登录态复核、`get_group_list` / `get_group_member_info` 群事件检测以及看板「自动检测」都会自动携带 `Authorization: Bearer <token>`（兼容直接粘贴带 `Bearer` 前缀的 Token）。Token 错误收到 403 时，错误原因会直接提示核对 `http_token`。
 
 ### 改进
 
 - **容器 / Docker 部署教程**：新增独立的「容器 / Docker 部署教程」小节——确认两个容器在同一 Docker 网络、NapCat HTTP 服务设 `0.0.0.0` + Token、看板填 `http://<容器名>:3000/get_status` 与 `http_token`、在 AstrBot 容器内运行验证命令，并附常见报错排错表与不同部署形态速查。
-- **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器。
+- **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器；新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）。`/wd_check` 会校验 `balance_custom` 格式。
 
 ### 修复
 
@@ -269,7 +301,7 @@ CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包�
 
 ### 升级说明
 
-- 从 1.4.0 直接覆盖安装即可，已有配置与统计数据保留；`http_token` 默认留空，行为与之前一致。本机仅监听 `127.0.0.1` 且未启用鉴权时无需填写；跨容器或远程部署需配置 Token。安装包、SHA-256 校验和与已知问题见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases)。
+- 从 1.4.0 直接覆盖安装即可，已有配置与统计数据保留；`http_token` 默认留空，行为与之前一致；`balance_enable` 默认开启，只读取 AstrBot 已配置的模型提供商并调用对应厂商余额接口，不需要可在设置关闭。本机仅监听 `127.0.0.1` 且未启用鉴权时无需填写；跨容器或远程部署需配置 Token。安装包、SHA-256 校验和与已知问题见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases)。
 
 ## 📮 问题反馈
 

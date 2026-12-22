@@ -164,12 +164,40 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "· 内存 {rss}（{mem_percent}%）· 线程 {threads} · 运行 {uptime}\n"
         ),
         "cmd_sys_data": "插件数据目录：{size}\n",
+        "chk_balance_bad": "自定义余额源配置有误：{detail}",
+        "cmd_balance_header": "🐕 看门狗监控 · 模型余额",
+        "cmd_balance_disabled": "模型余额查询未启用（可在设置中开启 balance_enable）。",
+        "cmd_balance_empty": "未在 AstrBot 中发现已配置的大模型提供商（也未配置 balance_custom）。",
+        "cmd_balance_line": "- {name}：{amount}",
+        "cmd_balance_key_name": "{name}（Key {hint}）",
+        "cmd_balance_error": "- {name}：查询失败（{error}）",
+        "cmd_balance_unsupported": "- {name}：暂不支持自动查询（可在设置 balance_custom 中自定义余额接口）",
+        "cmd_balance_config_error": "- 自定义余额源配置有误：{error}",
+        "cmd_balance_updated": "更新时间：{time}",
+        "cmd_balance_threshold": "余额告警阈值：{threshold}",
+        "cmd_balance_no_amount": "无可展示金额",
+        "balance_low_mark": " ⚠️低于阈值",
+        "balance_detail_cash": "现金 {value}",
+        "balance_detail_gift": "赠金 {value}",
+        "balance_detail_frozen": "冻结 {value}",
+        "balance_detail_credit": "可用授信 {value}",
+        "balance_detail_spent": "（总额 {limit}，已用 {spent}）",
+        "balance_alert_title": "看门狗：模型余额不足（{name}）",
+        "balance_alert_body": (
+            "【看门狗 · 模型余额不足】\n"
+            "模型提供商：{name}\n"
+            "当前余额：{amount}\n"
+            "告警阈值：{threshold}\n"
+            "时间：{time}\n"
+            "建议操作：请及时为 {name} 充值，避免对话服务中断。"
+        ),
         "cmd_help": (
             "🐕 看门狗监控 · 命令帮助\n"
             "\n"
             "【查看】\n"
             "/wd_status · 运行状态\n"
             "/wd_sys · 服务器状态\n"
+            "/wd_balance · 模型余额\n"
             "/wd_probe [目标] · 立即探活\n"
             "/wd_list · 平台实例\n"
             "/wd_stats · 掉线统计\n"
@@ -190,7 +218,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_help · 本帮助\n"
             "\n"
             "【中文别名】把 /wd_ 换成 /看门狗：\n"
-            "/看门狗状态 /看门狗系统 /看门狗探测\n"
+            "/看门狗状态 /看门狗系统 /看门狗余额 /看门狗探测\n"
             "/看门狗列表 /看门狗统计 /看门狗报告\n"
             "/看门狗历史 /看门狗诊断 /看门狗检查\n"
             "/看门狗导出 /看门狗测试 /看门狗绑定\n"
@@ -452,12 +480,40 @@ _MESSAGES: dict[str, dict[str, str]] = {
             " · mem {rss} ({mem_percent}%) · threads {threads} · uptime {uptime}\n"
         ),
         "cmd_sys_data": "Plugin data dir: {size}\n",
+        "chk_balance_bad": "Invalid balance_custom entry: {detail}",
+        "cmd_balance_header": "🐕 Watchdog · Model balance",
+        "cmd_balance_disabled": "Model balance is disabled (enable balance_enable in settings).",
+        "cmd_balance_empty": "No configured model providers found in AstrBot (and no balance_custom).",
+        "cmd_balance_line": "- {name}: {amount}",
+        "cmd_balance_key_name": "{name} (Key {hint})",
+        "cmd_balance_error": "- {name}: query failed ({error})",
+        "cmd_balance_unsupported": "- {name}: automatic query not supported (configure a balance endpoint in balance_custom)",
+        "cmd_balance_config_error": "- Invalid balance_custom entry: {error}",
+        "cmd_balance_updated": "Updated: {time}",
+        "cmd_balance_threshold": "Balance alert threshold: {threshold}",
+        "cmd_balance_no_amount": "no amount to show",
+        "balance_low_mark": " ⚠️below threshold",
+        "balance_detail_cash": "cash {value}",
+        "balance_detail_gift": "gift {value}",
+        "balance_detail_frozen": "frozen {value}",
+        "balance_detail_credit": "credit {value}",
+        "balance_detail_spent": " (limit {limit}, used {spent})",
+        "balance_alert_title": "Watchdog: low model balance ({name})",
+        "balance_alert_body": (
+            "[Watchdog · Low model balance]\n"
+            "Provider: {name}\n"
+            "Current balance: {amount}\n"
+            "Threshold: {threshold}\n"
+            "Time: {time}\n"
+            "Suggested action: top up {name} to avoid service interruption."
+        ),
         "cmd_help": (
             "🐕 Watchdog · Command help\n"
             "\n"
             "[View]\n"
             "/wd_status · Runtime status\n"
             "/wd_sys · Server status\n"
+            "/wd_balance · Model balance\n"
             "/wd_probe [target] · Probe now\n"
             "/wd_list · Platform instances\n"
             "/wd_stats · Outage stats\n"
@@ -478,7 +534,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
             "/wd_help · This help\n"
             "\n"
             "[Chinese aliases] replace /wd_ with /看门狗:\n"
-            "/看门狗状态 /看门狗系统 /看门狗探测\n"
+            "/看门狗状态 /看门狗系统 /看门狗余额 /看门狗探测\n"
             "/看门狗列表 /看门狗统计 /看门狗报告\n"
             "/看门狗历史 /看门狗诊断 /看门狗检查\n"
             "/看门狗导出 /看门狗测试 /看门狗绑定\n"

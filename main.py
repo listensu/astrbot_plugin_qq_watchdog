@@ -59,6 +59,8 @@ from astrbot.api.star import StarTools
 from datetime import datetime
 from typing import Any
 from .alert_mixin import AlertMixin
+from .balance import build_balance_queries
+from .balance_mixin import BalanceMixin
 from .config_mixin import ConfigMixin
 from .watch_mixin import WatchMixin
 from .web_mixin import WebMixin
@@ -68,6 +70,7 @@ from .web_mixin import WebMixin
 COMMAND_ALIASES: dict[str, set[str]] = {
     "wd_status": {"看门狗状态"},
     "wd_sys": {"看门狗系统"},
+    "wd_balance": {"看门狗余额"},
     "wd_probe": {"看门狗探测"},
     "wd_list": {"看门狗列表"},
     "wd_bind": {"看门狗绑定"},
@@ -88,7 +91,9 @@ COMMAND_ALIASES: dict[str, set[str]] = {
 }
 
 
-class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
+class QQWatchdogPlugin(
+    ConfigMixin, WatchMixin, AlertMixin, WebMixin, BalanceMixin, Star
+):
     """监控 OneBot/aiocqhttp 在线状态的多渠道告警插件。
 
     装饰器命令与生命周期钩子必须留在本模块类体（框架按 fn.__module__ 绑定
@@ -197,6 +202,14 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
             self._task = None
+        bal_task = getattr(self, "_balance_task", None)
+        if bal_task and not bal_task.done():
+            bal_task.cancel()
+            try:
+                await bal_task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+        self._balance_task = None
         self.store.flush()
         self.logger.info("监控已停止")
 
@@ -1002,6 +1015,19 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
         )
         if maintenance_bad:
             issues.append(t("chk_maintenance_bad", locale, value=maintenance_bad))
+        raw_custom = self._cfg("balance_custom", [])
+        if isinstance(raw_custom, str):
+            custom_entries = [raw_custom] if raw_custom.strip() else []
+        elif isinstance(raw_custom, (list, tuple)):
+            custom_entries = [str(x) for x in raw_custom]
+        else:
+            custom_entries = []
+        if custom_entries:
+            _queries, _unsupported, balance_errors = build_balance_queries(
+                self._balance_provider_dicts(), custom_entries
+            )
+            for err in balance_errors:
+                issues.append(t("chk_balance_bad", locale, detail=err))
         issues.extend(self._qq_official_check_issues(locale, insts))
         return issues
 
@@ -1316,6 +1342,16 @@ class QQWatchdogPlugin(ConfigMixin, WatchMixin, AlertMixin, WebMixin, Star):
             ]
         )
         yield event.plain_result("".join(parts))
+
+    @filter.command("wd_balance", alias=COMMAND_ALIASES["wd_balance"])
+    async def cmd_balance(self, event: AstrMessageEvent) -> None:
+        """查询 AstrBot 已配置模型提供商的账户余额。"""
+        if not self._check_admin(event):
+            yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
+            return
+        locale = await self._locale(event)
+        payload = await self._refresh_balance(force=True)
+        yield event.plain_result(self._format_balance_text(payload, locale))
 
     # ------------------------------------------------------------------
     async def _locale(self, event: AstrMessageEvent) -> str:

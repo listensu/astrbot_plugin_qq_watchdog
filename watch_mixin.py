@@ -37,6 +37,9 @@ class WatchMixin:
             interval = max(5, int(self._cfg("probe_interval", 10)))
             try:
                 self._record_system_history()
+                schedule_balance = getattr(self, "_schedule_balance_refresh", None)
+                if callable(schedule_balance):
+                    schedule_balance()
                 if self._cfg("enabled", True):
                     await self._run_probe_cycle()
                 else:

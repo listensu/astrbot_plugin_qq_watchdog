@@ -285,6 +285,13 @@ class WebMixin:
         self._init_probe()
         # 配置（地址 / Token / 群号）可能变化，群事件巡检器下次按新配置重建。
         self._group_watcher = None
+        # 余额相关配置（开关/周期/自定义源）可能变化，清空缓存时间让下轮立即刷新。
+        on_balance = getattr(self, "_on_balance_config_changed", None)
+        if callable(on_balance):
+            try:
+                on_balance()
+            except Exception as exc:  # noqa: BLE001 - 余额刷新异常不影响配置保存
+                self.logger.warning("重置模型余额缓存失败: %s", exc)
 
     async def _web_metrics(self):
         """Prometheus 文本指标端点（text/plain）。"""
@@ -409,6 +416,9 @@ class WebMixin:
             title, body = await self._render_alert("test")
             await self._send_rendered("test", title, body, "test")
             return {"ok": True, "action": action}
+        if action == "refresh_balance":
+            await self._refresh_balance(force=True)
+            return {"ok": True, "action": action, "balance": self._balance_payload()}
         if action == "run_cycle":
             await self._run_probe_cycle()
             return {
@@ -672,6 +682,13 @@ class WebMixin:
 
     def _dashboard_payload(self) -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
+        # 看板轮询顺带触发到期后的后台余额刷新（不阻塞本次响应）。
+        schedule_balance = getattr(self, "_schedule_balance_refresh", None)
+        if callable(schedule_balance):
+            try:
+                schedule_balance()
+            except Exception:  # noqa: BLE001
+                pass
         now = time.time()
         targets: list[dict[str, Any]] = []
         for tgt in self._targets:
@@ -726,5 +743,6 @@ class WebMixin:
             "events": events,
             "system": self._system_snapshot(),
             "trend": self._trend_payload(now),
+            "balance": self._balance_payload(),
             "now": now,
         }

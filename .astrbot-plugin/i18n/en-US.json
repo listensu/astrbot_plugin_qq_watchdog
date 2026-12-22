@@ -254,6 +254,22 @@
       "description": "Group events (removed from group / muted)",
       "hint": "Uses the OneBot HTTP API derived from http_status_url to detect the bot being removed from a watched group or muted in it."
     },
+    "balance_enable": {
+      "description": "Model balance query",
+      "hint": "Reads AstrBot chat providers and queries vendor balance APIs; results appear on the dashboard. Built-in: DeepSeek / Xiaomi MiMo / Moonshot / SiliconFlow / OpenRouter; other vendors can use Custom vendor balance endpoints below."
+    },
+    "balance_refresh_interval": {
+      "description": "Balance refresh interval (seconds)",
+      "hint": "How often balances are refreshed in the background; the dashboard Refresh button and /wd_balance refresh immediately."
+    },
+    "balance_alert_threshold": {
+      "description": "Low balance alert threshold (0 = off)",
+      "hint": "When any model account balance (in vendor currency) is at or below this value, send one alert via existing channels with the alert_cooldown interval."
+    },
+    "balance_custom": {
+      "description": "Custom vendor balance endpoints (optional)",
+      "hint": "One per line: Name=URL[|amount_path[|currency[|Token]]], e.g. MyVendor=https://api.example.com/balance|data.balance|CNY. amount_path is optional (auto-detects total_available/balance etc.); omitting Token matches an AstrBot provider by name or host; a match overrides the built-in adapter."
+    },
     "quiet_hours": {
       "description": "Quiet hours",
       "hint": "e.g. 23:00-07:00, no alerts during this window; empty disables."

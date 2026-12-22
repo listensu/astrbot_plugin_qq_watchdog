@@ -408,6 +408,35 @@
     "hint": "基于 http_status_url 同基础地址查 get_group_list / get_group_member_info：机器人被移出关注群或在该群被禁言时发专项告警（首次巡检只建基线）。",
     "collapsed": true
   },
+  "balance_enable": {
+    "description": "模型余额查询",
+    "type": "bool",
+    "default": true,
+    "hint": "读取 AstrBot 已配置的对话模型提供商，向厂商余额接口查询账户余额并在看板展示。内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter，其他厂商可用下方 balance_custom 自定义。",
+    "collapsed": true
+  },
+  "balance_refresh_interval": {
+    "description": "余额刷新周期（秒）",
+    "type": "int",
+    "default": 300,
+    "min": 30,
+    "hint": "后台多久查询一次模型余额；看板「刷新余额」按钮和 /wd_balance 命令会立即刷新。",
+    "collapsed": true
+  },
+  "balance_alert_threshold": {
+    "description": "余额不足告警阈值（0=关闭）",
+    "type": "float",
+    "default": 0.0,
+    "min": 0,
+    "hint": "任一模型账户余额（按厂商返回币种）不高于该值时，经现有告警渠道提醒一次，冷却时间同 alert_cooldown。",
+    "collapsed": true
+  },
+  "balance_custom": {
+    "description": "自定义厂商余额接口（可选）",
+    "type": "list",
+    "default": [],
+    "hint": "每项一条：`名称=URL[|金额路径[|币种[|Token]]]`，例如 `MyVendor=https://api.example.com/balance|data.balance|CNY`。金额路径可省略（自动识别 total_available/balance 等常见字段）；Token 省略时按名称或域名自动匹配 AstrBot 已配置的提供商密钥。命中已有提供商时会覆盖内置适配器。"
+  },
   "quiet_hours": {
     "description": "静默时段",
     "type": "string",
