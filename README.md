@@ -1,4 +1,4 @@
-# 🔭 看门狗 · astrbot_plugin_qq_watchdog
+# 🔭 看门狗 · astrbot_plugin_watchdog
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-4.30.0%2B-27a7d8)](https://github.com/AstrBotDevs/AstrBot)
 [![Release](https://img.shields.io/github/v/release/listensu/astrbot_plugin_watchdog?color=27a7d8&label=Release)](https://github.com/listensu/astrbot_plugin_watchdog/releases/latest)
