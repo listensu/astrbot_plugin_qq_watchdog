@@ -11,7 +11,7 @@ AstrBot v4.30.5 能力核实（qqofficial_platform_adapter.py / qo_webhook_adapt
       msg_id，否则适配器会记 WARNING 并跳过；且受 QQ 开放平台主动消息权限与配额限制。
     * context.send_message 的 bool 返回值只代表"找到匹配平台"，适配器因缺
       msg_id 跳过时仍可能返回 True，因此群聊务必用 /wd_test platform 实测，
-      并保留邮件/Webhook 兜底。
+      并保留邮件 / Webhook 等其它渠道兜底。
 """
 
 from __future__ import annotations

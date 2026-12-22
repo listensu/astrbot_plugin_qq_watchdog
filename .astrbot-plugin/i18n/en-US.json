@@ -1,7 +1,7 @@
 {
   "metadata": {
     "display_name": "Watchdog",
-    "short_desc": "QQ adapter outage detection & multi-channel alerts (state machine + debounce + email/Webhook)",
+    "short_desc": "QQ adapter outage detection & multi-channel alerts (state machine + debounce + email/Webhook/WeCom/DingTalk/Bark etc.)",
     "desc": "Monitors QQ (OneBot v11) adapter status and sends alerts over multiple channels on outage or recovery."
   },
   "config": {
@@ -77,7 +77,7 @@
     },
     "platform_enable": {
       "description": "3. Platform session channel: enable",
-      "hint": "Recommended primary channel: alerts go to the official bot session so they still arrive after the monitored adapter drops. qq_official (official QQ bot) supports proactive messages since v4.30.5: private chats work directly; group chats require the bot to have received a message in that group first and are subject to official proactive-message permissions/quotas. Keep email/Webhook as fallback and verify with /wd_test platform."
+      "hint": "Recommended primary channel: alerts go to the official bot session so they still arrive after the monitored adapter drops. qq_official (official QQ bot) supports proactive messages since v4.30.5: private chats work directly; group chats require the bot to have received a message in that group first and are subject to official proactive-message permissions/quotas. Keep email/Webhook/other channels as fallback and verify with /wd_test platform."
     },
     "platform_channel": {
       "description": "  └ Target platform",

@@ -1,7 +1,7 @@
-"""AstrBot QQ 看门狗插件（M1 MVP）。
+"""AstrBot QQ 看门狗插件。
 
 在被监控端（默认 QQ aiocqhttp / OneBot v11）掉线、恢复时，
-按配置通过邮件 / 平台会话 / Webhook 等多渠道发出告警，全程可配置、可手动验证、
+按配置通过平台会话 / 邮件 / Webhook / 企业微信 / 钉钉 / Bark / Server酱 / Telegram 等渠道发出告警，全程可配置、可手动验证、
 可追溯。详见 README.md。
 
 架构（§6.1）::

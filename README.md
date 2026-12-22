@@ -6,7 +6,7 @@
 
 [**下载最新 zip / 查看 Release →**](https://github.com/listensu/astrbot_plugin_watchdog/releases/latest)
 
-监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp`）以及 Telegram、Discord、Slack、Satori、KOOK、飞书、钉钉、Misskey 等平台实例是否在线，掉线时优先通过官方机器人（平台会话）推送告警、邮件与 Webhook 兜底，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
+监控 AstrBot 的 QQ 机器人（OneBot v11 / `aiocqhttp`）以及 Telegram、Discord、Slack、Satori、KOOK、飞书、钉钉、Misskey 等平台实例是否在线，掉线时优先通过官方机器人（平台会话）推送告警，邮件、Webhook、企业微信、钉钉、Bark、Server酱、Telegram 等渠道兜底，恢复时通知你。带连续失败防抖、告警冷却、静默时段与心跳兜底，避免网络抖动误报。
 
 ## ✨ 功能
 
