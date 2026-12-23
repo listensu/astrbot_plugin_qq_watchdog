@@ -198,7 +198,12 @@ class BalanceMixin:
     def _log_balance_results(
         self, results: list[dict[str, Any]], errors: list[str]
     ) -> None:
-        """记录一行汇总日志（只含金额与错误，绝不含密钥）。"""
+        """记录一行汇总日志（只含金额与错误，绝不含密钥）。
+
+        刷新汇总用 debug 级别：余额按周期反复刷新，用 info 会在默认 INFO
+        日志级别下周期性刷屏；排查时把日志级别调到 debug 才看得到。
+        自定义余额源配置错误仍用 warning，保证配置问题不被淹没。
+        """
         parts: list[str] = []
         for item in results:
             if not isinstance(item, dict):
@@ -218,6 +223,7 @@ class BalanceMixin:
             else:
                 parts.append(f"{name}: 失败（{item.get('error') or '未知错误'}）")
         if parts:
+            # 成功汇总降为 debug，避免周期刷新在 INFO 级别下刷屏（2026-12-23 由 info 调整）。
             self.logger.debug("模型余额刷新完成：%s", " | ".join(parts))
         for err in errors:
             self.logger.warning("自定义余额源配置有误: %s", err)
