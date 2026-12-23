@@ -218,7 +218,7 @@ class BalanceMixin:
             else:
                 parts.append(f"{name}: 失败（{item.get('error') or '未知错误'}）")
         if parts:
-            self.logger.info("模型余额刷新完成：%s", " | ".join(parts))
+            self.logger.debug("模型余额刷新完成：%s", " | ".join(parts))
         for err in errors:
             self.logger.warning("自定义余额源配置有误: %s", err)
 
