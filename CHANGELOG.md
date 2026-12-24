@@ -5,6 +5,46 @@
 
 版本号规则：大更新升 MAJOR，新功能/小更新升 MINOR，修复/文档/打包升 PATCH。
 
+## v1.4.7 — 2026-12-24
+
+> 持久化与容器部署体验更新：看板设置支持导出 / 导入（不含密钥），运行趋势与渠道测试结果跨重启保留，容器场景自动检测可直接发现 `napcat` 服务；修复英文会话默认模板仍为中文、飞书 bot info 探活误报失败，测试补盲至 366 条 / 覆盖率 95%。
+
+### 新增
+
+- **设置导出 / 导入**：看板设置页新增「导出设置」「导入设置」按钮与对应接口 `export_settings` / `import_settings`。导出内容含 `kind=astrbot-plugin-watchdog-settings`、`version=1`、`exported_at`、`settings` 与 `excluded_secret_keys`，**排除全部密钥字段**（`email_password`、`webhook_secret`、`http_token`、`dingtalk_secret`、`bark_key`、`serverchan_sendkey`、`telegram_bot_token`）；导入按 `_conf_schema.json` 过滤未知键与非法值并回报 `dropped`，密钥字段留空或缺失保持原值、非空才更新，导入前自动备份现有配置文件。
+- **运行趋势历史持久化**：`sysinfo.SystemSampler` 增 `trend_history.json` 读写与 `flush_history()`，重启后趋势曲线接续；文件损坏或条目非法时逐项跳过。
+- **渠道测试结果持久化**：`store.py` 增 `get_channel_tests()` / `set_channel_tests()`（`state.json.channel_tests`），`utils.py` 增 `CHANNEL_TEST_RETENTION_DAYS = 30` 与 `prune_channel_tests()`；看板单渠道测试结果重启后仍保留。
+- **容器场景自动检测**：`probe.DEFAULT_DETECT_HOSTS = ("127.0.0.1", "host.docker.internal", "napcat")`，可覆盖；`detect_onebot_http_api` 扫描 3 主机 × 4 端口共 12 个候选，返回 `hosts` / `available`，候选含 `host` / `port`。
+
+### 修复
+
+- **英文会话默认模板回退中文**：`alert_mixin._resolve_template()` 按 `locale` 选内置中 / 英文模板；自定义模板非法占位符也按当前 locale 回退。
+- **飞书 bot info 成功响应被误判失败**：`platform_health.fetch_lark_bot_info` 中 `code=0` 被 `or -1` 变成 `-1`，现显式判断 `None` 后 `!= 0` 判错（token 与 bot info 两处）。
+- **`http_token` 未按密钥掩码**：`_conf_schema.json` 补 `"secret": true`，中英文 hint 同步。
+
+### 改进
+
+- **看板与文档**：自动检测候选显示主机 / 端口；README、设置页与英文文案补充容器自动检测、数据文件与导出 / 导入说明。
+- **测试补盲**：新增 `tests/test_followup_features.py`、`tests/test_settings_export_import.py`、`tests/test_view_smoke.py`、`tests/test_coverage_gaps.py` 并扩充 `test_http_detect.py`；全量 **366 passed**（30 文件），覆盖率 **95%**；ruff 56 文件、mypy 25 模块、`node --check` 全绿。
+
+### 升级说明
+
+- 从 1.4.6 直接覆盖安装即可，配置与数据保留；本版本无新增配置项。`state.json` 自动兼容 `channel_tests`，`trend_history.json` 首次启动自动生成。
+
+### 下载与安装
+
+- **安装包（推荐）**：`astrbot_plugin_qq_watchdog.zip`（Release 附件，36 文件）——在 AstrBot WebUI → 插件管理上传安装；或解压到 `data/plugins/astrbot_plugin_qq_watchdog/` 后重启 / 重载插件。
+- **依赖**：`httpx`（随 AstrBot 主环境已有）；邮件渠道使用标准库 `smtplib`，无需额外安装第三方依赖。
+- 不要下载 Source code 压缩包；详细说明见 [README.md](README.md)。
+
+### 校验和
+
+```
+Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
+```
+
+SHA-256：`d9bc5b25cd68fbd4a1ece4a8b47501dcebaacedc8fcda045549635aa8b214f33（225503 字节 / 36 文件）`
+
 ## v1.4.6 — 2026-12-24
 
 > 稳定性与界面更新：定时推送不再阻塞探活主循环，看板与设置页在英文界面下完整显示英文，看板前端拆分为独立文件，类型检查与测试补齐盲区；设置页推送渠道配置按「渠道优先级」勾选动态显示，并修复平台会话单渠道测试误带其它渠道。
