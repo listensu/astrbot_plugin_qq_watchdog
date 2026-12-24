@@ -26,9 +26,7 @@
   "Token 用量": "Token usage",
   "读取 AstrBot 模型请求账本统计 Token 用量；可设每日 / 每周定时推送": "Aggregate token usage from AstrBot's model request ledger; optional daily / weekly scheduled push",
   "告警渠道": "Alert channels",
-  "邮件、Webhook、平台会话参数，以及降级顺序、重试与渠道熔断；更多渠道见下方分组": "Email, webhook and platform-session settings, plus fallback order, retries and channel breaker; more channels in the group below",
-  "更多推送渠道": "More push channels",
-  "企业微信、钉钉、Bark、Server酱、Telegram；按需启用，可与邮件 / Webhook / 平台会话同时使用": "WeCom, DingTalk, Bark, ServerChan, Telegram; enable as needed and use alongside email / webhook / platform sessions",
+  "邮件、Webhook、平台会话参数，以及企业微信 / 钉钉 / Bark / Server酱 / Telegram 推送渠道、降级顺序、重试与渠道熔断": "Email, webhook, platform-session and WeCom / DingTalk / Bark / ServerChan / Telegram settings, plus fallback order, retries and channel breaker",
   "告警策略": "Alert policy",
   "静默时段/维护窗口、ACK 与升级链、聚合、抖动抑制、每日摘要/周报与管理员限制": "Quiet hours / maintenance windows, ACK and escalation chain, aggregation, flap suppression, daily summary / weekly report and admin-only limit",
   "消息模板": "Message templates",
@@ -375,7 +373,7 @@
     {
       id: "channels",
       title: "告警渠道",
-      desc: "邮件、Webhook、平台会话参数，以及降级顺序、重试与渠道熔断；更多渠道见下方分组",
+      desc: "邮件、Webhook、平台会话参数，以及企业微信 / 钉钉 / Bark / Server酱 / Telegram 推送渠道、降级顺序、重试与渠道熔断",
       open: true,
       keys: [
         "email_enable", "email_smtp_host", "email_smtp_port", "email_use_ssl",
@@ -383,21 +381,13 @@
         "webhook_enable", "webhook_url", "webhook_secret", "webhook_type",
         "webhook_template", "webhook_sign_enable",
         "platform_enable", "platform_channel", "platform_umo",
-        "channel_order", "dispatch_mode", "channel_retries",
-        "channel_breaker_threshold", "channel_breaker_cooldown"
-      ]
-    },
-    {
-      id: "push_channels",
-      title: "更多推送渠道",
-      desc: "企业微信、钉钉、Bark、Server酱、Telegram；按需启用，可与邮件 / Webhook / 平台会话同时使用",
-      open: false,
-      keys: [
         "wecom_enable", "wecom_url",
         "dingtalk_enable", "dingtalk_url", "dingtalk_secret",
         "bark_enable", "bark_server", "bark_key",
         "serverchan_enable", "serverchan_sendkey",
-        "telegram_enable", "telegram_bot_token", "telegram_chat_id", "telegram_api_base"
+        "telegram_enable", "telegram_bot_token", "telegram_chat_id", "telegram_api_base",
+        "channel_order", "dispatch_mode", "channel_retries",
+        "channel_breaker_threshold", "channel_breaker_cooldown"
       ]
     },
     {
