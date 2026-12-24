@@ -333,36 +333,23 @@ CI 见 `.github/workflows/ci.yml`：ruff、全模块 mypy、看板脚本 `node -
 
 ## 📜 更新日志
 
-当前版本：`1.4.5`（2026-12-22，详见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
+当前版本：`1.4.6`（2026-12-24，详见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases) 与 [CHANGELOG.md](CHANGELOG.md)）
 
 > 本表**只保留当前版本**；完整历史见 [CHANGELOG.md](CHANGELOG.md)。纯文档更新不记入本表。
 
-### 新增
+### 修复
 
-- **更多通知渠道**：除邮件 / Webhook / 平台会话外，新增企业微信、钉钉、Bark、Server酱、Telegram 五个独立渠道（`wecom_*` / `dingtalk_*` / `bark_*` / `serverchan_*` / `telegram_*`），支持加入 `channel_order` 降级与 `escalate_channels` 升级、`/wd_test <渠道>` 单测与中文别名；钉钉自动加签、Server酱自动区分 Turbo / Server酱³ 接口。
-- **看板增强**：新增「通知渠道」面板，展示每个渠道的启用 / 配置状态、配置缺失提示、熔断状态与最近一次测试结果，并支持单渠道一键测试发送；设置页把渠道拆分为「告警渠道」与「更多推送渠道」两个分组。
-- **Token 用量与定时推送**：新增 `usage_enable` / `usage_daily_enable` / `usage_daily_time` / `usage_weekly_enable` / `usage_weekly_weekday` / `usage_weekly_time` 配置与 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）命令。读取 AstrBot 请求级用量账本（`chat_usage`：`chat_request_stats` + 历史 `provider_stats`），看板新增「Token 用量」面板（今日 / 昨日 / 近 7 天汇总 + 按模型 / 会话 / 插件明细 + 刷新按钮）；支持每日 / 每周定时推送（昨日 + 近 7 天汇总 + 模型 Top 3，经现有告警渠道发送；聊天与推送只列模型 Top 3，完整会话 / 插件明细仅看板展示）。
-- **模型余额查询**：新增 `balance_enable` / `balance_refresh_interval` / `balance_alert_threshold` / `balance_custom` 配置与 `/wd_balance`（`/看门狗余额`）命令。读取 AstrBot 已配置的对话模型提供商，内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter 余额适配器（按预设名或 API 域名自动识别），其他厂商可在 `balance_custom` 用 `名称=URL[|金额路径[|币种[|Token]]]` 自定义，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮；余额不高于阈值时经现有渠道告警。
-- **OneBot HTTP Token 鉴权**：新增配置项 `http_token`。协议端 HTTP 服务器启用 Token 后，探活 `/get_status`、`get_login_info` 登录态复核、`get_group_list` / `get_group_member_info` 群事件检测以及看板「自动检测」都会自动携带 `Authorization: Bearer <token>`（兼容直接粘贴带 `Bearer` 前缀的 Token）。Token 错误收到 403 时，错误原因会直接提示核对 `http_token`。
+- **定时推送占用探活主循环**：每日 / 每周用量推送与摘要推送从探活循环中拆出，改为后台单飞任务异步执行；推送较慢（如 SMTP 超时）期间探活照常进行，不会延迟掉线判定；插件重载 / 停止时会取消并等待未完成的推送任务。
 
 ### 改进
 
-- **多平台适配器探活**：新增 `platform_health.py`，为 Telegram（`get_me`）、Discord（`is_ready()` / `application_info`）、Slack（`auth_test`）、Satori（running / READY 帧 / websocket / logins）、KOOK（`get_bot_info`）、飞书（开放平台 bot info）、钉钉（websocket 状态 + `get_access_token`）、Misskey（`get_current_user`）提供专用检测器，按平台实例 `meta().name` 自动分派并取机器人账号；非 OneBot 平台不再误用 OneBot 的 HTTP `/get_status`，探活支持多目标消息心跳按平台实例分别记录。
-- **容器 / Docker 部署教程**：新增独立的「容器 / Docker 部署教程」小节——确认两个容器在同一 Docker 网络、NapCat HTTP 服务设 `0.0.0.0` + Token、看板填 `http://<容器名>:3000/get_status` 与 `http_token`、在 AstrBot 容器内运行验证命令，并附常见报错排错表与不同部署形态速查。
-- **设置页**：监控与探活分组新增 `http_token`，保存后立即重建探活器与群事件巡检器；新增「模型余额」分组（开关、刷新周期、告警阈值、自定义余额接口）与「Token 用量」分组（统计开关、每日 / 每周推送开关与时间）。`/wd_check` 会校验 `balance_custom` 格式与用量推送时间格式。
-- **模板占位符说明**：设置页各告警模板与 Webhook 模板的提示逐项写明占位符含义（如 `{event}`=事件类型、`{target}`=被监控端名称、`{cause}`=断网归因、`$title`=告警标题、`$timestamp`=Unix 秒时间戳），中英文提示同步。
-- **服务器状态卡片**：看板「服务器状态」从 6 张扩为 8 张（新增「系统负载」「交换分区」独立卡片，负载均值与 Swap 不再挤在 CPU / 内存卡片里），固定 4 列两排对称，窄屏自动降为 2 列 / 1 列。
-
-### 修复
-
-- 修复设置页保存地址 / Token / 群号后，群事件巡检器仍沿用旧配置的问题，现在保存即按新配置重建。
-- 修复看板「网络吞吐」把实时速率显示成百分比（如 `↑ 2531990.0%`）的问题：脚本里 `fmtRate` 被 Token 用量面板的同名函数覆盖（后者把小数 ×100 加 `%`），现将用量命中率格式化改名为 `fmtHitRate`，网络速率恢复为 `KB/s` 等字节速率显示。
-- 修复邮件告警实际发不出去的问题：邮件渠道原本依赖第三方 `aiosmtplib`，容器重建或直接解压部署时不会被自动安装，导致启动报依赖缺失且发送失败；现改用标准库 `smtplib` 配合 `asyncio.to_thread` 发送（支持 SSL / STARTTLS / 明文，行为不变），`requirements.txt` 仅保留 `httpx`。
-- 清理未引用代码与文案：删除 `store.clear_undelivered`、`probe.note_group_message`、`watch_mixin._escalate_due`、`platform_health.ONEBOT_ADAPTERS` 以及中英文各 5 个无引用文案键（`cmd_pending`、`notifier_email_ok`、`notifier_webhook_ok`、`notifier_platform_ok`、`undelivered_saved`）。
+- **英文界面完整化**：AstrBot WebUI 切换为英文时，状态看板、设置页的文案、占位提示、选项标签、渠道名称、配置缺失提示、保存校验错误、自动检测与测试渠道提示均显示英文，并随 WebUI 语言实时切换。
+- **看板前端拆分**：`views/status/index.html` 拆为 `index.html` + `app.css` + `app.js`，发布包文件数 34 → 36；CI 新增看板脚本语法检查。
+- **工程质量**：mypy 类型检查覆盖全部 25 个源码模块；新增定时推送异步与看板中英文测试 13 条（全量 288 条）；清理源码目录残留 `data/`。
 
 ### 升级说明
 
-- 从 1.4.0 直接覆盖安装即可，已有配置与统计数据保留；`http_token` 默认留空，行为与之前一致；`balance_enable` 默认开启，只读取 AstrBot 已配置的模型提供商并调用对应厂商余额接口，不需要可在设置关闭；`usage_enable` 默认开启，只读本地统计账本，每日 / 每周用量推送默认关闭，需要时在设置里开启。本机仅监听 `127.0.0.1` 且未启用鉴权时无需填写；跨容器或远程部署需配置 Token。安装包、SHA-256 校验和与已知问题见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases)。
+- 从 1.4.5 直接覆盖安装即可，已有配置与统计数据保留；本版本无新增配置项。安装包、SHA-256 校验和与已知问题见 [Releases](https://github.com/listensu/astrbot_plugin_watchdog/releases)。
 
 ## 📮 问题反馈
 
