@@ -12,17 +12,17 @@
 
 - **探活**：平台实例专用探活 → HTTP `/get_status` → 消息心跳自动降级；除 OneBot（`get_status`）外，内置 Telegram / Discord / Slack / Satori / KOOK / 飞书 / 钉钉 / Misskey 八种适配器专用检测器（调各平台客户端接口确认在线并取机器人账号），其它适配器自动回落 `get_status` 或消息心跳；可选账号登录态（`check_login_info`，OneBot）与群活跃度（`watch_groups`）检查；连续失败 3 次判掉线，连续成功 2 次判恢复。
 - **多目标**：`watch_targets` 可同时监控多个平台实例，各自独立状态机、告警与统计；`service_targets` 可顺带监控 HTTP / TCP 服务（`名称=http://...` 或 `名称=tcp://...`）。
-- **告警渠道**：平台会话（`qq_official` / `webchat`，推荐首选）、邮件（SMTP）、Webhook，以及企业微信、钉钉、Bark、Server酱、Telegram 五个独立推送渠道；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。看板「通知渠道」面板显示各渠道启用 / 配置状态、熔断与最近测试结果，并支持单渠道一键测试。
+- **告警渠道**：平台会话（`qq_official` / `webchat`，推荐首选）、邮件（SMTP）、Webhook，以及企业微信、钉钉、Bark、Server酱、Telegram 五个独立推送渠道；支持按序降级、并行广播、单渠道重试与连续失败熔断；全部失败时告警落盘补发（含 `/wd_resend`）。看板「通知渠道」面板显示各渠道启用 / 配置状态、熔断与最近测试结果（持久化到 `state.json`，重启后保留），并支持单渠道一键测试。
 - **Webhook 预设**：`generic` / `wecom` / `dingtalk` / `feishu` / `bark` / `pushplus` / `serverchan` / `discord` / `slack` / `telegram` / `gotify` / `ntfy`，群机器人填 `webhook_secret` 自动加签；支持 `webhook_template` 自定义 JSON 请求体模板与 `webhook_sign_enable` HMAC-SHA256 签名（`X-Watchdog-Timestamp` / `X-Watchdog-Signature`）。这五个常用推送渠道同时提供独立配置项（见下方「更多推送渠道」），不必再绕 Webhook 配置。
 - **告警体验**：冷却与静默时段、计划维护窗口（`maintenance_windows`，窗口内暂停全部告警含紧急）、持续离线提醒（`repeat_alert_interval`）、抖动抑制（`flap_window` / `flap_hits`）、多目标聚合、ACK 确认（`/wd_ack`）与单级/多级升级链（`escalate_after` / `escalate_stages`）、每日定时摘要与每周周报（`weekly_summary_*`）、告警按钮（QQ 官方平台私聊/群消息）。
 - **群事件**：`check_group_events` 检测被移出群、群解散、被禁言及恢复。
 - **运维工具**：`/wd_sys` `/wd_usage` `/wd_balance` `/wd_probe` `/wd_list` `/wd_history` `/wd_stats` `/wd_report` `/wd_check` `/wd_diag` `/wd_export` 及 Prometheus `/metrics`。
 - **服务器状态**：状态看板顶部以 4 列卡片（共 8 张，窄屏自动降为 2 列 / 1 列）展示主机 CPU 使用率、系统负载（1 / 5 / 15 分钟，进度条按每核负载折算）、内存、交换分区（Swap）、磁盘（数据分区）使用率与进度条，以及主进程（AstrBot 主进程）内存 / CPU / 线程 / 运行时长、网络实时收发速率与累计流量、主机运行时长；负载均值仅 Linux / macOS 提供（Windows 显示「仅 Linux / macOS 提供」）；`/metrics` 同步输出系统与进程指标（`astrbot_watchdog_system_*`、`astrbot_watchdog_process_*`、`astrbot_watchdog_net_*`）。聊天里可发 `/wd_sys`（`/看门狗系统`）随时查看主机 CPU / 内存 / 磁盘、主进程占用、网络速率与插件数据目录大小。
-- **运行趋势**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一个点，保留最近 240 点）与近 7 天可用率柱状图。
+- **运行趋势**：状态看板新增「运行趋势」面板——CPU / 内存使用率历史折线（每轮探活采样一个点，保留最近 240 点）与近 7 天可用率柱状图；采样历史持久化到 `trend_history.json`，重启后接续而非清零。
 - **模型余额**：读取 AstrBot 已配置的对话模型提供商并查询账户余额——内置 DeepSeek / 小米 MiMo / Moonshot / SiliconFlow / OpenRouter（按预设名或 API 域名自动识别）；其他厂商用 `balance_custom` 自定义 `名称=URL[|金额路径[|币种[|Token]]]`，Token 省略时自动匹配已配置提供商的密钥。看板新增「模型余额」卡片与「刷新余额」按钮，聊天可发 `/wd_balance`；`balance_alert_threshold` 可在余额不足时经现有渠道告警。
 - **Token 用量与定时推送**：读取 AstrBot 的模型请求账本（`chat_usage`：`chat_request_stats` 与历史 `provider_stats`），看板新增「Token 用量」面板与「刷新用量」按钮，展示今日 / 昨日 / 近 7 天的总 tokens、调用次数、未缓存 / 缓存输入与输出，以及按模型 / 会话 / 插件的明细；聊天发 `/wd_usage [today|yesterday|7d]`（中文 `/词元用量`）。可设每日 / 每周定时推送（默认关闭），把昨日 + 近 7 天汇总与模型 Top 3 经现有告警渠道发送。
 - **断网归因**：检测到掉线时探测本机外网连通性（`connectivity_check_*`），区分「被监控端/适配器异常」与「本机断网」，写入告警正文「原因判定」、模板 `{cause}`、聚合告警与看板目标标签；每个离线周期只探测一次。
-- **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效。
+- **WebUI**：扁平配置表单（渠道开关条件显示、授权码掩码、中英文案）；内置「状态看板」插件视图（深色蓝色主题），可查看目标/事件并执行探测、确认、静默等操作，另有同风格「设置」页可直接改配置、保存即生效；设置页支持一键导出全部设置为 JSON（**不含任何密钥**）与导入设置（密钥字段留空保持原值，非法 / 不支持的项跳过并提示）。
 
 > 第一次用：装好后确认 `watch_target`（默认 `aiocqhttp` 即可，多实例建议用 `/wd_probe` 核对实例 ID），在 WebUI 打开一个告警渠道填好参数，用 `/wd_test email` 等验证送达，再 `/wd_status` 看状态即可。其余阈值都有默认值。
 
@@ -43,7 +43,7 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | `probe_interval` / `probe_timeout` | 10 / 3 | 探活周期与单次超时（秒） |
 | `offline_threshold` / `online_threshold` | 3 / 2 | 判掉线 / 判恢复的连续次数 |
 | `alert_cooldown` / `heartbeat_timeout` | 600 / 120 | 告警冷却、心跳超时（秒） |
-| `http_status_url` / `http_token` | 空 | 协议端 HTTP `/get_status` 地址与访问 Token（可选；Token 鉴权需 v1.4.5+）。看板「设置」页可点「自动检测」扫描本机 3000/3001/5700/6700 端口；容器部署见下方「容器 / Docker 部署教程」 |
+| `http_status_url` / `http_token` | 空 | 协议端 HTTP `/get_status` 地址与访问 Token（可选；Token 鉴权需 v1.4.5+）。看板「设置」页可点「自动检测」扫描本机与容器网络（`127.0.0.1`、`host.docker.internal`、`napcat` 等）的 3000/3001/5700/6700 端口；容器部署见下方「容器 / Docker 部署教程」 |
 | `email_enable` 等 | 关 | 兜底渠道：填 SMTP 服务器（QQ 邮箱 `smtp.qq.com`）、端口（465/SSL 或 587/STARTTLS）、账号、**授权码**（非登录密码）、收件人；授权码获取见下文 |
 | `webhook_enable` / `webhook_url` / `webhook_secret` / `webhook_type` | 关 / 空 | Webhook 开关、地址、签名密钥与预设类型 |
 | `webhook_template` / `webhook_sign_enable` | 空 / 关 | 自定义 JSON 模板（`$title` `$text` `$content` `$timestamp`）与 HMAC 签名头 |
@@ -126,7 +126,7 @@ WebUI → 插件管理 → 看门狗 → 插件配置，常用项如下（完整
 | Token | 本机可**留空**；跨容器/远程**必须填写** | 看门狗会以 `Authorization: Bearer <http_token>` 携带。NapCat 未配置 Token 时会强制把 Host 限制为 `127.0.0.1`，跨容器无法访问；填写随机 Token 并同步到看板 `http_token` 即可 |
 
 3. 保存（NapCat 一般热生效，无需重启），访问协议端地址（如 `http://127.0.0.1:3000/get_status`），应返回类似 `{"status":"ok","retcode":0,"data":{"online":true,"good":true}}` 的 JSON；返回 404 说明服务未开启或端口不对，返回 401 / 403 说明 Token 未填写或不匹配。
-4. 回到 AstrBot 看板「设置 → 监控与探活」，在 `http_status_url` 旁点 **自动检测**——扫描本机 `3000 / 3001 / 5700 / 6700` 端口，识别到 OneBot 风格 JSON 后自动填入首个可用地址（如 `http://127.0.0.1:3000/get_status`），并列出全部候选（在线 / 离线、延迟，点击可切换）；也可以直接手动填写该地址。协议端设置了 Token 时，在下方 `http_token` 填入同一个字符串，保存即生效。
+4. 回到 AstrBot 看板「设置 → 监控与探活」，在 `http_status_url` 旁点 **自动检测**——扫描 `127.0.0.1`、`host.docker.internal` 与常见容器服务名（`napcat` 等）的 `3000 / 3001 / 5700 / 6700` 端口，识别到 OneBot 风格 JSON 后自动填入首个可用地址（如 `http://127.0.0.1:3000/get_status`），并列出全部候选（主机 / 端口、在线 / 离线、延迟，点击可切换）；也可以直接手动填写该地址。协议端设置了 Token 时，在下方 `http_token` 填入同一个字符串，保存即生效。
 5. 验证：`/wd_probe` 查看探活方式与原因，`/wd_check` 复核配置。
 
 > **更严格复核登录态（可选）**：开启 `check_login_info` 后，基础探活成功还会调用同地址的 `get_login_info`，拿不到 `user_id` 即判异常，可识别「HTTP 接口在线但 QQ 已被挤下线」；该检查依赖 `http_status_url`。
@@ -177,7 +177,7 @@ AstrBot WebUI → 插件管理 → 看门狗 → **状态看板** → **设置**
 - `http_token`：第 2 步设置的同一个 Token（不用带 `Bearer ` 前缀）
 - 点保存，立即生效（插件会按新配置重建探活器，无需重启容器）
 
-> 容器里不必用「自动检测」：它只扫描 AstrBot 容器自身的 `127.0.0.1`，扫不到别的容器，请直接手填。
+> 容器里可直接点「自动检测」：除 `127.0.0.1` 外还会探测 `host.docker.internal` 与常见服务名 `napcat`（可在候选 `hosts` 配置中增删），命中会填入 `http://napcat:3000/get_status` 之类的地址；若容器名不同或被自定义网络隔离，仍可手动填写。
 
 **第 4 步：验证**
 
@@ -206,7 +206,7 @@ PY
 | `Connection refused` / 连接被拒 | 协议端 Host 仍是 `127.0.0.1`（改成 `0.0.0.0`）；或两个容器不在同一网络；或容器名 / 端口写错（用第 1 步输出核对） |
 | `403` / `401` | Token 不一致或未填 `http_token`；确认 NapCat 与看板里是同一个 Token，且 `http_token` 非空 |
 | `404` | 路径或端口不对，应为 `http://<容器名>:<端口>/get_status` |
-| 看板「自动检测」没有结果 | 容器内只能扫到本机回环，属正常；手动填写容器名地址 |
+| 看板「自动检测」没有结果 | 已探测 `127.0.0.1` / `host.docker.internal` / 常见服务名 `napcat`；容器名不在其中或网络隔离时，手动填写 `http://<容器名>:3000/get_status` |
 | 改了 NapCat 配置没生效 | 确认已点保存；仍不行再 `docker restart <协议端容器名>`（QQ 会短暂断线重连） |
 
 **不同部署形态速查**
@@ -300,9 +300,9 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ## 💾 数据与安全
 
-- 数据目录：`data/plugin_data/astrbot_plugin_qq_watchdog/`（`state.json` 存状态快照、最近事件、未送达队列与按天统计；`exports/` 存导出备份）。会话绑定优先存官方 KV（`watchdog.bindings`）。
+- 数据目录：`data/plugin_data/astrbot_plugin_qq_watchdog/`（`state.json` 存状态快照、最近事件、未送达队列、按天统计与最近渠道测试结果 `channel_tests`；`trend_history.json` 存运行趋势采样；`exports/` 存导出备份）。会话绑定优先存官方 KV（`watchdog.bindings`）。
 - 告警模板支持占位符（设置页各模板提示中同样写明含义）：`{event}`=事件类型（掉线/恢复/持续离线/升级/抖动/测试）、`{target}`=被监控端名称、`{time}`=告警时间、`{reason}`=最后错误原因、`{failures}`=连续失败次数、`{action}`=建议操作、`{duration}`=本轮离线时长、`{cause}`=断网归因（适配器异常/本机断网/未判定）、`{flap_count}`=窗口内抖动次数、`{flap_window}`=抖动统计窗口时长、`{level}`=升级级别；汇总模板：`{time}`=汇总时间、`{lines}`=各目标明细行、`{n}`=目标数、`{event}`=事件代码（offline / recover）；Webhook JSON 模板：`$title`=告警标题、`$text`=告警正文、`$content`=标题+正文文本、`$timestamp`=Unix 秒时间戳（整数）。
-- **授权码安全**：邮箱授权码在 WebUI 掩码显示，但会由框架明文写入 `data/config/astrbot_plugin_qq_watchdog_config.json`，提交仓库或截图前请检查；插件自身只保存 MD5 指纹。
+- **授权码安全**：邮箱授权码、Webhook 签名密钥、`http_token`、各渠道 Token / Key 在 WebUI 掩码显示，但会由框架明文写入 `data/config/astrbot_plugin_qq_watchdog_config.json`，提交仓库或截图前请检查；插件自身只保存 MD5 指纹。状态看板「导出设置」不会包含任何密钥字段（`email_password`、`webhook_secret`、`http_token`、`dingtalk_secret`、`bark_key`、`serverchan_sendkey`、`telegram_bot_token`），导入时这些字段留空则保持原值。
 - 建议不要关闭 `admins_only`；渠道优先级推荐「平台会话（官方机器人）优先、邮件兜底」，不要只配单一渠道；告警收件人先填自己邮箱测试。
 
 ## ⚠️ 兼容与升级
@@ -324,7 +324,7 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 289 passed
+python -m pytest tests/ -q          # 366 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
