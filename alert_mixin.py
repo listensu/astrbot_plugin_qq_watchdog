@@ -290,8 +290,14 @@ class AlertMixin:
             if name in seen:
                 continue
             seen.add(name)
-            if channel_filter and channel_filter not in (name, "platform"):
-                continue
+            if channel_filter:
+                # 过滤：单渠道测试只构造目标渠道；"platform" 匹配已展开的平台渠道
+                # （qq_official / webchat），不能直接与字面量比较，否则会放行全部渠道。
+                if channel_filter == "platform":
+                    if name not in ("qq_official", "webchat"):
+                        continue
+                elif channel_filter != name:
+                    continue
             sub = ch_cfg.get(name, {})
             if not isinstance(sub, dict) or not sub.get("enable", False):
                 continue

@@ -140,3 +140,27 @@ def test_complete_email_builds_notifier() -> None:
     assert len(ns) == 1
     assert ns[0].name == "email"
     assert len(ns[0].recipients) == 2
+
+
+def test_channel_filter_platform_excludes_other_channels() -> None:
+    """单渠道测试 platform 只返回平台渠道，不能把邮件等其它渠道一并带上。"""
+    cfg = {
+        "email_enable": True,
+        "email_smtp_host": "smtp.qq.com",
+        "email_smtp_port": 465,
+        "email_use_ssl": True,
+        "email_username": "me@qq.com",
+        "email_password": "code",
+        "email_recipients": "a@x.com",
+        "platform_enable": True,
+        "platform_channel": "webchat",
+        "platform_umo": "webchat:GroupMessage:1",
+        "channel_order": ["email", "webhook", "platform"],
+    }
+    p = make_plugin(cfg)
+    all_names = sorted(n.name for n in p._build_notifiers())
+    assert all_names == ["email", "platform:webchat"], all_names
+    plat = p._build_notifiers("platform")
+    assert [n.name for n in plat] == ["platform:webchat"], [n.name for n in plat]
+    only_email = p._build_notifiers("email")
+    assert [n.name for n in only_email] == ["email"], [n.name for n in only_email]
