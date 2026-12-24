@@ -31,6 +31,7 @@
     },
     "email_sender": {
       "description": "　└ 发件人地址（可留空）",
+      "placeholder": "留空则同邮箱账号",
       "hint": "一般留空即可，默认用上面的邮箱账号作发件人。"
     },
     "email_recipients": {
@@ -117,6 +118,7 @@
     },
     "bark_key": {
       "description": "　└ 设备 Key",
+      "placeholder": "打开 Bark App 首页复制",
       "hint": "Bark App 首页显示的推送 Key；推送时放在请求体中，不写入日志。"
     },
     "serverchan_enable": {
@@ -125,7 +127,8 @@
     },
     "serverchan_sendkey": {
       "description": "　└ Server酱 SendKey",
-      "hint": "在 Server酱后台复制的 SendKey；以 sctp 开头的 Server酱³ Key 会自动识别 uid 并使用对应接口。"
+      "hint": "在 Server酱后台复制的 SendKey；以 sctp 开头的 Server酱³ Key 会自动识别 uid 并使用对应接口。",
+      "placeholder": "SCT... 或 sctp..."
     },
     "telegram_enable": {
       "description": "⑧ Telegram 渠道：启用开关",
@@ -137,7 +140,8 @@
     },
     "telegram_chat_id": {
       "description": "　└ Chat ID",
-      "hint": "接收消息的 Chat ID（个人、群组或频道）；可向 @userinfobot 发送消息查询。"
+      "hint": "接收消息的 Chat ID（个人、群组或频道）；可向 @userinfobot 发送消息查询。",
+      "placeholder": "123456789 或 @channel"
     },
     "telegram_api_base": {
       "description": "　└ Bot API 地址（可留空）",
@@ -302,6 +306,7 @@
     },
     "http_token": {
       "description": "协议端 HTTP API Token",
+      "placeholder": "与协议端 HTTP 服务器 Token 保持一致；未启用鉴权留空",
       "hint": "可选。协议端 HTTP 服务器设置了 Token 时填写，插件以 Authorization: Bearer 方式携带；填错会收到 403 并判定探活失败。只监听 127.0.0.1 且未设置 Token 时留空即可；跨容器/远程部署通常必须设置 Token（NapCat 未设 Token 时会强制限制 Host 为 127.0.0.1）。"
     },
     "check_login_info": {
@@ -411,11 +416,26 @@
     },
     "usage_weekly_weekday": {
       "description": "用量周报发送星期",
-      "hint": "本地时间；配合上面的周报开关与发送时间。"
+      "hint": "本地时间；配合上面的周报开关与发送时间。",
+      "labels": [
+        "周一",
+        "周二",
+        "周三",
+        "周四",
+        "周五",
+        "周六",
+        "周日"
+      ]
     },
     "usage_weekly_time": {
       "description": "用量周报发送时间（HH:MM）",
       "hint": "本地时间；当天到点后的首轮探活周期发送一次。"
+    }
+  },
+  "views": {
+    "status": {
+      "title": "看门狗 · 状态看板",
+      "description": "实时监控协议端在线状态，出现异常时通过邮件、Webhook、平台会话及更多推送渠道第一时间通知你。"
     }
   }
 }

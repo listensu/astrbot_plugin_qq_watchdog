@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
+
 import asyncio
 import json
 import time
@@ -111,6 +113,7 @@ class QQWatchdogPlugin(
         # 绝不用 AstrBotConfig() 无参构造兜底——那会读写全局默认配置，产生副作用。
         self.config = config if config is not None else {}
         self._task: asyncio.Task | None = None
+        self._reports_task: asyncio.Task | None = None
         self._stop_event = asyncio.Event()
         # 会话绑定内存缓存：由官方 KV 存储加载，兼容旧 state.json（见 _load_bindings）。
         self._bindings: dict[str, str] = {}
@@ -223,6 +226,14 @@ class QQWatchdogPlugin(
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
         self._usage_task = None
+        reports_task = getattr(self, "_reports_task", None)
+        if reports_task and not reports_task.done():
+            reports_task.cancel()
+            try:
+                await reports_task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+        self._reports_task = None
         self.store.flush()
         self.logger.info("监控已停止")
 
@@ -292,7 +303,7 @@ class QQWatchdogPlugin(
         return sm_obj, probe_obj, ok, method, reason, time.perf_counter() - started
 
     @filter.command("wd_status", alias=COMMAND_ALIASES["wd_status"])
-    async def cmd_status(self, event: AstrMessageEvent) -> None:
+    async def cmd_status(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """查看被监控端状态、渠道健康度与最近告警。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -316,14 +327,16 @@ class QQWatchdogPlugin(
             else "—"
         )
         bucket = self._stats_bucket()
-        days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
-        today = days.get(_day_key(time.time())) if isinstance(days, dict) else None
+        raw_days = bucket.get("days")
+        days = raw_days if isinstance(raw_days, dict) else {}
+        today_raw = days.get(_day_key(time.time())) if isinstance(days, dict) else None
+        today = today_raw if isinstance(today_raw, dict) else None
         today_offline = (
             int(today.get("offline_count", 0)) if isinstance(today, dict) else 0
         )
         today_offline_time = (
             format_duration(float(today.get("offline_seconds", 0.0) or 0.0), locale)
-            if today_offline
+            if isinstance(today, dict) and today_offline
             else "—"
         )
         undelivered = len(self.store.pending_undelivered())
@@ -353,7 +366,9 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_probe", alias=COMMAND_ALIASES["wd_probe"])
-    async def cmd_probe(self, event: AstrMessageEvent, target: str = "") -> None:
+    async def cmd_probe(
+        self, event: AstrMessageEvent, target: str = ""
+    ) -> AsyncGenerator[Any, None]:
         """立即对指定（默认主目标）目标执行一次真实探活并输出结果。
 
         纯诊断命令：不推进状态机、不写盘、不触发告警，避免手动探测
@@ -398,7 +413,9 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_bind", alias=COMMAND_ALIASES["wd_bind"])
-    async def cmd_bind(self, event: AstrMessageEvent, channel: str = "") -> None:
+    async def cmd_bind(
+        self, event: AstrMessageEvent, channel: str = ""
+    ) -> AsyncGenerator[Any, None]:
         """把当前会话 UMO 绑定为某渠道的告警目标。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -457,7 +474,9 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_test", alias=COMMAND_ALIASES["wd_test"])
-    async def cmd_test(self, event: AstrMessageEvent, channel: str = "") -> None:
+    async def cmd_test(
+        self, event: AstrMessageEvent, channel: str = ""
+    ) -> AsyncGenerator[Any, None]:
         """向指定渠道（或全部）发送测试告警。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -514,7 +533,9 @@ class QQWatchdogPlugin(
             self._persist_target_state(tgt, sm_obj)
 
     @filter.command("wd_mute", alias=COMMAND_ALIASES["wd_mute"])
-    async def cmd_mute(self, event: AstrMessageEvent, minutes: int = 0) -> None:
+    async def cmd_mute(
+        self, event: AstrMessageEvent, minutes: int = 0
+    ) -> AsyncGenerator[Any, None]:
         """临时静默 N 分钟（0 表示取消静默）。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -530,7 +551,9 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_code", alias=COMMAND_ALIASES["wd_code"])
-    async def cmd_code(self, event: AstrMessageEvent, value: str = "") -> None:
+    async def cmd_code(
+        self, event: AstrMessageEvent, value: str = ""
+    ) -> AsyncGenerator[Any, None]:
         """把用户输入的值按 MD5 与已存指纹比对；尚无指纹时记录摘要。
 
         只输出摘要前 8 位与匹配结论，绝不回显输入原值，也不把原值写入
@@ -556,7 +579,7 @@ class QQWatchdogPlugin(
         yield event.plain_result(t(key, locale, fp=short, stored=self._secret_fp[:8]))
 
     @filter.command("wd_list", alias=COMMAND_ALIASES["wd_list"])
-    async def cmd_list(self, event: AstrMessageEvent) -> None:
+    async def cmd_list(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """列出当前已加载的平台实例（ID / 适配器类型），帮助填写 watch_target。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -589,7 +612,9 @@ class QQWatchdogPlugin(
         yield event.plain_result("\n".join(lines))
 
     @filter.command("wd_history", alias=COMMAND_ALIASES["wd_history"])
-    async def cmd_history(self, event: AstrMessageEvent, count: int = 10) -> None:
+    async def cmd_history(
+        self, event: AstrMessageEvent, count: int = 10
+    ) -> AsyncGenerator[Any, None]:
         """查看最近掉线/恢复事件（默认 10 条，最多 20 条，最新在前）。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -634,7 +659,7 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_stats", alias=COMMAND_ALIASES["wd_stats"])
-    async def cmd_stats(self, event: AstrMessageEvent) -> None:
+    async def cmd_stats(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """查看今日 / 近 7 天掉线统计（多目标时逐个目标列出）。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -646,7 +671,8 @@ class QQWatchdogPlugin(
         parts: list[str] = [t("cmd_stats_header", locale)]
         for idx, target in enumerate(targets):
             bucket = self._stats_bucket(target)
-            days = bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
+            raw_days = bucket.get("days")
+            days = raw_days if isinstance(raw_days, dict) else {}
             today = _sum_days(days, [_day_key(now)])
             week = _sum_days(days, [_day_key(now - i * 86400) for i in range(7)])
             avg = (
@@ -707,7 +733,7 @@ class QQWatchdogPlugin(
         yield event.plain_result("".join(parts))
 
     @filter.command("wd_resend", alias=COMMAND_ALIASES["wd_resend"])
-    async def cmd_resend(self, event: AstrMessageEvent) -> None:
+    async def cmd_resend(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """手动补发未送达告警队列。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -735,7 +761,9 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_ack", alias=COMMAND_ALIASES["wd_ack"])
-    async def cmd_ack(self, event: AstrMessageEvent, target: str = "") -> None:
+    async def cmd_ack(
+        self, event: AstrMessageEvent, target: str = ""
+    ) -> AsyncGenerator[Any, None]:
         """确认已知悉离线告警（停止持续提醒与升级）；恢复后自动清除。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -779,7 +807,7 @@ class QQWatchdogPlugin(
         return data if isinstance(data, dict) else {}
 
     @filter.button_action("watchdog:ack")
-    async def on_btn_ack(self, event: AstrMessageEvent) -> None:
+    async def on_btn_ack(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """告警按钮「确认」：标记对应目标已确认，停止持续提醒/升级。"""
         locale = await self._locale(event)
         if not self._check_admin(event):
@@ -795,7 +823,7 @@ class QQWatchdogPlugin(
         yield event.plain_result(t("btn_ack_done", locale, target=target))
 
     @filter.button_action("watchdog:probe")
-    async def on_btn_probe(self, event: AstrMessageEvent) -> None:
+    async def on_btn_probe(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """告警按钮「立即探测」：对对应目标跑一次只读探测并回报结果。"""
         locale = await self._locale(event)
         data = self._button_data(event)
@@ -819,7 +847,7 @@ class QQWatchdogPlugin(
         )
 
     @filter.button_action("watchdog:mute60")
-    async def on_btn_mute60(self, event: AstrMessageEvent) -> None:
+    async def on_btn_mute60(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """告警按钮「静默1小时」：所有目标静默 60 分钟。"""
         locale = await self._locale(event)
         if not self._check_admin(event):
@@ -832,7 +860,9 @@ class QQWatchdogPlugin(
     # 插件可视化视图（views/status）后端数据
     # ------------------------------------------------------------------
     @filter.command("wd_report", alias=COMMAND_ALIASES["wd_report"])
-    async def cmd_report(self, event: AstrMessageEvent, days: int = 7) -> None:
+    async def cmd_report(
+        self, event: AstrMessageEvent, days: int = 7
+    ) -> AsyncGenerator[Any, None]:
         """查看近 N 天可用率报告（MTTR / MTBF / 最差一天），默认 7 天。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -849,9 +879,8 @@ class QQWatchdogPlugin(
         parts: list[str] = [t("cmd_report_header", locale, days=n)]
         for tgt in self._targets:
             bucket = self._stats_bucket(tgt)
-            bucket_days = (
-                bucket.get("days") if isinstance(bucket.get("days"), dict) else {}
-            )
+            raw_bucket_days = bucket.get("days")
+            bucket_days = raw_bucket_days if isinstance(raw_bucket_days, dict) else {}
             total = _sum_days(bucket_days, keys)
             offline_sec = float(total["offline_seconds"])
             uptime = max(0.0, 100.0 * (1.0 - offline_sec / period)) if period else 0.0
@@ -872,11 +901,8 @@ class QQWatchdogPlugin(
                         worst_sec = sec
                         worst_key = key
             if worst_key:
-                worst_day = (
-                    bucket_days.get(worst_key)
-                    if isinstance(bucket_days.get(worst_key), dict)
-                    else {}
-                )
+                raw_worst = bucket_days.get(worst_key)
+                worst_day = raw_worst if isinstance(raw_worst, dict) else {}
                 worst_text = t(
                     "cmd_report_worst_day",
                     locale,
@@ -916,7 +942,7 @@ class QQWatchdogPlugin(
         yield event.plain_result("".join(parts))
 
     @filter.command("wd_diag", alias=COMMAND_ALIASES["wd_diag"])
-    async def cmd_diag(self, event: AstrMessageEvent) -> None:
+    async def cmd_diag(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """输出已脱敏诊断包：实例解析、状态、渠道健康、熔断、未送达、最近事件。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1134,7 +1160,7 @@ class QQWatchdogPlugin(
         return issues
 
     @filter.command("wd_check", alias=COMMAND_ALIASES["wd_check"])
-    async def cmd_check(self, event: AstrMessageEvent) -> None:
+    async def cmd_check(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """配置自检：目标解析、渠道必填、模板占位符、升级链/静默/摘要格式、QQ 官方群会话缓存。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1222,7 +1248,7 @@ class QQWatchdogPlugin(
         }
 
     @filter.command("wd_export", alias=COMMAND_ALIASES["wd_export"])
-    async def cmd_export(self, event: AstrMessageEvent) -> None:
+    async def cmd_export(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """导出脱敏状态/统计/事件备份到数据目录 exports/ 下。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1264,7 +1290,7 @@ class QQWatchdogPlugin(
         )
 
     @filter.command("wd_on", alias=COMMAND_ALIASES["wd_on"])
-    async def cmd_on(self, event: AstrMessageEvent) -> None:
+    async def cmd_on(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """启用监控。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1273,7 +1299,7 @@ class QQWatchdogPlugin(
         yield event.plain_result(t("cmd_on_ok", await self._locale(event)))
 
     @filter.command("wd_off", alias=COMMAND_ALIASES["wd_off"])
-    async def cmd_off(self, event: AstrMessageEvent) -> None:
+    async def cmd_off(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """停用监控。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1282,12 +1308,12 @@ class QQWatchdogPlugin(
         yield event.plain_result(t("cmd_off_ok", await self._locale(event)))
 
     @filter.command("wd_help", alias=COMMAND_ALIASES["wd_help"])
-    async def cmd_help(self, event: AstrMessageEvent) -> None:
+    async def cmd_help(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """列出命令。"""
         yield event.plain_result(t("cmd_help", await self._locale(event)))
 
     @filter.command("wd_sys", alias=COMMAND_ALIASES["wd_sys"])
-    async def cmd_sys(self, event: AstrMessageEvent) -> None:
+    async def cmd_sys(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """查看服务器与插件进程资源占用（CPU/内存/磁盘/进程/网络）。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1395,7 +1421,7 @@ class QQWatchdogPlugin(
         yield event.plain_result("".join(parts))
 
     @filter.command("wd_balance", alias=COMMAND_ALIASES["wd_balance"])
-    async def cmd_balance(self, event: AstrMessageEvent) -> None:
+    async def cmd_balance(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         """查询 AstrBot 已配置模型提供商的账户余额。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))
@@ -1405,7 +1431,9 @@ class QQWatchdogPlugin(
         yield event.plain_result(self._format_balance_text(payload, locale))
 
     @filter.command("wd_usage", alias=COMMAND_ALIASES["wd_usage"])
-    async def cmd_usage(self, event: AstrMessageEvent, period: str = "") -> None:
+    async def cmd_usage(
+        self, event: AstrMessageEvent, period: str = ""
+    ) -> AsyncGenerator[Any, None]:
         """查看 AstrBot 的 Token 用量明细（today / yesterday / 7d）。"""
         if not self._check_admin(event):
             yield event.plain_result(t("cmd_admin_only", await self._locale(event)))

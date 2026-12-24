@@ -324,12 +324,12 @@ AstrBot 本身不提供余额查询；插件读取 `context.get_all_providers()`
 
 ```
 cd astrbot_plugin_qq_watchdog
-python -m pytest tests/ -q          # 275 passed
+python -m pytest tests/ -q          # 288 passed
 python -m ruff check --isolated --no-cache .
 python -m ruff format --isolated --no-cache --check .
 ```
 
-CI 见 `.github/workflows/ci.yml`：ruff、核心模块 mypy、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`platform_health.py`（多平台适配器专用探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`sysinfo.py`（服务器状态采集）、`balance.py`/`balance_mixin.py`（模型余额）、`usage.py`/`usage_mixin.py`（Token 用量）、`views/status/index.html`、`scripts/build_zip.py`、`tests/`。
+CI 见 `.github/workflows/ci.yml`：ruff、全模块 mypy、看板脚本 `node --check`、白名单打包校验、AstrBot 环境 pytest + 覆盖率门槛（70%）；推送 `v*` tag 时 `release.yml` 自动打包并创建 Release。插件结构：`main.py`（指令/生命周期）、`utils.py` 与 `config_mixin.py`/`watch_mixin.py`/`alert_mixin.py`/`web_mixin.py`（配置/巡检/告警/看板）、`probe.py`（探活）、`platform_health.py`（多平台适配器专用探活）、`state_machine.py`、`dispatcher.py`、`store.py`、`group_watch.py`、`i18n.py`、`notifiers/`、`sysinfo.py`（服务器状态采集）、`balance.py`/`balance_mixin.py`（模型余额）、`usage.py`/`usage_mixin.py`（Token 用量）、`views/status/index.html` + `app.css` + `app.js`（看板拆分，英文界面文案齐全）、`scripts/build_zip.py`、`tests/`。
 
 ## 📜 更新日志
 

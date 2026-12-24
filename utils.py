@@ -34,6 +34,17 @@ CHANNEL_CATALOG: tuple[tuple[str, str], ...] = (
     ("serverchan", "Server酱"),
     ("telegram", "Telegram"),
 )
+# 渠道展示名英文映射（看板/设置页按 locale 输出时使用）。
+CHANNEL_LABELS_EN: dict[str, str] = {
+    "platform": "Platform session",
+    "email": "Email",
+    "webhook": "Webhook",
+    "wecom": "WeCom",
+    "dingtalk": "DingTalk",
+    "bark": "Bark",
+    "serverchan": "ServerChan",
+    "telegram": "Telegram",
+}
 # 命令与看板里的渠道别名（含中文名）。
 CHANNEL_ALIASES: dict[str, str] = {
     "mail": "email",
@@ -51,6 +62,18 @@ def normalize_channel_name(channel: str) -> str:
     """把命令/看板里的渠道名归一化为目录 key（未知值原样返回小写）。"""
     raw = str(channel or "").strip().lower()
     return CHANNEL_ALIASES.get(raw, raw)
+
+
+def is_english_locale(locale: str | None) -> bool:
+    """判断 locale 是否为英文（en / en-US / en_US 等）。"""
+    return str(locale or "").strip().lower().replace("_", "-").startswith("en")
+
+
+def channel_label(key: str, locale: str | None = "zh-CN") -> str:
+    """返回渠道展示名：英文 locale 用英文名，其余用中文目录名。"""
+    if is_english_locale(locale):
+        return CHANNEL_LABELS_EN.get(key, key)
+    return dict(CHANNEL_CATALOG).get(key, key)
 
 
 def md5_fingerprint(value: str) -> str:

@@ -19,6 +19,15 @@ from .utils import _safe_int
 class BalanceMixin:
     """BalanceMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
 
+    # 以下成员由 QQWatchdogPlugin.__init__ 或其他 Mixin 提供：仅作类型声明，运行期不赋值。
+    _balance_task: Any
+    _cfg: Any
+    _maintenance_active: Any
+    _quiet_now: Any
+    _send_rendered: Any
+    context: Any
+    logger: Any
+
     _BALANCE_TIMEOUT = 8.0
 
     # ------------------------------------------------------------------
@@ -249,8 +258,11 @@ class BalanceMixin:
             for entry in account.get("balances") or []:
                 if not isinstance(entry, dict):
                     continue
+                raw_total = entry.get("total")
+                if raw_total is None:
+                    continue
                 try:
-                    total = float(entry.get("total"))
+                    total = float(raw_total)
                 except (TypeError, ValueError):
                     continue
                 if total <= threshold and (lowest is None or total < lowest[1]):
@@ -308,8 +320,11 @@ class BalanceMixin:
             if not isinstance(entry, dict):
                 continue
             currency = str(entry.get("currency") or "CNY")
+            raw_total = entry.get("total")
+            if raw_total is None:
+                continue
             try:
-                total = float(entry.get("total"))
+                total = float(raw_total)
             except (TypeError, ValueError):
                 continue
             text = format_money(total, currency)

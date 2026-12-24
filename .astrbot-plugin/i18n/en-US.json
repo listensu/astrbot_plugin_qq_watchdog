@@ -31,6 +31,7 @@
     },
     "email_sender": {
       "description": "  └ Sender address (optional)",
+      "placeholder": "Leave empty to use the email account above",
       "hint": "Usually leave empty; defaults to the email account above."
     },
     "email_recipients": {
@@ -117,6 +118,7 @@
     },
     "bark_key": {
       "description": "  └ Device key",
+      "placeholder": "Copy from the Bark app home screen",
       "hint": "Push key shown on the Bark app home screen; sent in the request body and never logged."
     },
     "serverchan_enable": {
@@ -125,7 +127,8 @@
     },
     "serverchan_sendkey": {
       "description": "  └ ServerChan SendKey",
-      "hint": "SendKey copied from the ServerChan console; sctp keys detect the uid automatically."
+      "hint": "SendKey copied from the ServerChan console; sctp keys detect the uid automatically.",
+      "placeholder": "SCT... or sctp..."
     },
     "telegram_enable": {
       "description": "8. Telegram channel: enable",
@@ -137,7 +140,8 @@
     },
     "telegram_chat_id": {
       "description": "  └ Chat ID",
-      "hint": "Target chat ID (user, group or channel); send a message to @userinfobot to look it up."
+      "hint": "Target chat ID (user, group or channel); send a message to @userinfobot to look it up.",
+      "placeholder": "123456789 or @channel"
     },
     "telegram_api_base": {
       "description": "  └ Bot API base (optional)",
@@ -302,6 +306,7 @@
     },
     "http_token": {
       "description": "Adapter HTTP API Token",
+      "placeholder": "Same as the adapter HTTP server Token; leave empty if auth is off",
       "hint": "Optional. Set when the adapter HTTP server has a Token; sent as Authorization: Bearer. A wrong Token returns 403 and fails the probe. Leave empty when listening on 127.0.0.1 without a Token; container/remote deployments usually require a Token (NapCat forces Host back to 127.0.0.1 when Token is empty)."
     },
     "check_login_info": {
@@ -411,11 +416,26 @@
     },
     "usage_weekly_weekday": {
       "description": "Weekly usage report weekday",
-      "hint": "Local time; used together with the weekly switch and time above."
+      "hint": "Local time; used together with the weekly switch and time above.",
+      "labels": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ]
     },
     "usage_weekly_time": {
       "description": "Weekly usage report time (HH:MM)",
       "hint": "Local time; sent once on the first probe cycle after the time is reached."
+    }
+  },
+  "views": {
+    "status": {
+      "title": "Watchdog · Status Board",
+      "description": "Monitors the adapter endpoint in real time and notifies you immediately via email, webhook, platform sessions and more channels when something goes wrong."
     }
   }
 }

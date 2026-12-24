@@ -27,6 +27,21 @@ from typing import Any
 class AlertMixin:
     """AlertMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
 
+    # 以下成员由 QQWatchdogPlugin.__init__ 或其他 Mixin 提供：仅作类型声明，运行期不赋值。
+    _bindings: Any
+    _breaker: Any
+    _cfg: Any
+    _channels_cfg: Any
+    _offline_duration_seconds: Any
+    _primary_target: Any
+    _stats_bucket: Any
+    _targets: Any
+    _warn_if_session_binding_stale: Any
+    context: Any
+    logger: Any
+    sm: Any
+    store: Any
+
     async def _render_daily_summary(
         self, now: datetime | None = None
     ) -> tuple[str, str]:

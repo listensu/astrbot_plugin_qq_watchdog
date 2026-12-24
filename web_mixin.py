@@ -15,14 +15,70 @@ from .utils import _day_key
 from .utils import _metrics_label
 from .utils import _safe_int
 from .utils import _sum_days
+from .utils import channel_label
+from .utils import is_english_locale
 from .utils import normalize_channel_name
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 
+def _normalize_locale(raw: Any) -> str:
+    """把前端/请求带来的 locale 归一化为插件支持的两种：en-US / zh-CN。"""
+    text = str(raw or "").strip().lower().replace("_", "-")
+    return "en-US" if text.startswith("en") else "zh-CN"
+
+
+def _request_query_locale(request_obj: Any) -> str:
+    """从 GET 查询串读取 locale（读取失败按中文处理）。"""
+    try:
+        query = getattr(request_obj, "query", None)
+        if query is not None:
+            value = query.get("locale")
+            if value:
+                return str(value)
+    except Exception:  # noqa: BLE001
+        pass
+    return "zh-CN"
+
+
 class WebMixin:
     """WebMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
+
+    # 以下成员由 QQWatchdogPlugin.__init__ 或其他 Mixin 提供：仅作类型声明，运行期不赋值。
+    _apply_mute: Any
+    _balance_payload: Any
+    _build_notifiers: Any
+    _cfg: Any
+    _channel_test_results: Any
+    _channels_cfg: Any
+    _channels_config_warnings: Any
+    _configured_targets: Any
+    _history_events: Any
+    _init_probe: Any
+    _load_secret_fingerprint: Any
+    _load_target_state: Any
+    _maintenance_now: Any
+    _new_state_machine: Any
+    _persist_target_state: Any
+    _probe_once: Any
+    _refresh_balance: Any
+    _refresh_usage: Any
+    _render_alert: Any
+    _run_probe_cycle: Any
+    _send_rendered: Any
+    _stats_bucket: Any
+    _group_watcher: Any
+    _targets: Any
+    sm: Any
+    _primary_target: Any
+    _extra_sms: Any
+    _last_resolved_platform: Any
+    _usage_payload: Any
+    config: Any
+    context: Any
+    logger: Any
+    store: Any
 
     async def _web_dashboard(self):
         """插件可视化视图接口：GET 返回看板数据；POST 执行操作。"""
@@ -34,10 +90,14 @@ class WebMixin:
                 payload = {}
             return json_response(
                 await self._dashboard_action(
-                    payload, username=getattr(request, "username", None)
+                    payload,
+                    username=getattr(request, "username", None),
+                    locale=_normalize_locale(payload.get("locale")),
                 )
             )
-        return json_response(self._dashboard_payload())
+        return json_response(
+            self._dashboard_payload(_normalize_locale(_request_query_locale(request)))
+        )
 
     async def _web_settings(self):
         """插件视图设置接口：GET 返回 schema 与当前值；POST 保存设置。"""
@@ -47,15 +107,27 @@ class WebMixin:
             payload = await request.json(default={})
             if not isinstance(payload, dict):
                 payload = {}
+            locale = _normalize_locale(payload.get("locale"))
             settings = payload.get("settings")
             if not isinstance(settings, dict):
-                return json_response({"ok": False, "error": "设置数据格式错误"})
+                return json_response(
+                    {
+                        "ok": False,
+                        "error": "invalid settings payload"
+                        if is_english_locale(locale)
+                        else "设置数据格式错误",
+                    }
+                )
             return json_response(
                 await self._save_settings(
-                    settings, username=getattr(request, "username", None)
+                    settings,
+                    username=getattr(request, "username", None),
+                    locale=locale,
                 )
             )
-        return json_response(self._settings_payload())
+        return json_response(
+            self._settings_payload(_normalize_locale(_request_query_locale(request)))
+        )
 
     def _conf_schema(self) -> dict[str, Any]:
         """读取插件配置表单 schema（_conf_schema.json）。"""
@@ -70,47 +142,63 @@ class WebMixin:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def _settings_i18n(self) -> dict[str, Any]:
-        """读取插件中文配置文案（用于设置页展示）。"""
-        path = Path(__file__).parent / ".astrbot-plugin" / "i18n" / "zh-CN.json"
-        try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
-        except Exception:  # noqa: BLE001 - 文案缺失时回退 schema 原文
-            return {}
-        cfg = data.get("config") if isinstance(data, dict) else None
-        return cfg if isinstance(cfg, dict) else {}
+    def _settings_i18n(self, locale: str = "zh-CN") -> dict[str, Any]:
+        """读取插件配置文案（用于设置页展示）；英文缺失时回退中文。"""
+        base = Path(__file__).parent / ".astrbot-plugin" / "i18n"
+        names = (
+            ("en-US.json", "zh-CN.json")
+            if is_english_locale(locale)
+            else ("zh-CN.json",)
+        )
+        for name in names:
+            try:
+                data = json.loads((base / name).read_text(encoding="utf-8-sig"))
+            except Exception:  # noqa: BLE001 - 文案缺失时回退 schema 原文
+                continue
+            cfg = data.get("config") if isinstance(data, dict) else None
+            if isinstance(cfg, dict) and cfg:
+                return cfg
+        return {}
 
-    def _settings_payload(self) -> dict[str, Any]:
-        """构造设置页数据：字段定义（含中文文案/条件/选项）+ 当前值。
+    def _settings_payload(self, locale: str = "zh-CN") -> dict[str, Any]:
+        """构造设置页数据：字段定义（含本地化文案/条件/选项）+ 当前值。
 
         敏感字段（邮箱授权码、Webhook 密钥等）不回传明文，只返回是否已设置；
         前端留空时不提交，后端保存时也会跳过空值。
         """
         schema = self._conf_schema()
-        i18n = self._settings_i18n()
+        i18n = self._settings_i18n(locale)
         items: dict[str, dict[str, Any]] = {}
         values: dict[str, Any] = {}
         secret_set: dict[str, bool] = {}
         for key, meta in schema.items():
             if not isinstance(meta, dict) or "type" not in meta:
                 continue
-            text = i18n.get(key) if isinstance(i18n.get(key), dict) else {}
+            raw_text = i18n.get(key)
+            text: dict[str, Any] = raw_text if isinstance(raw_text, dict) else {}
             desc = text.get("description")
             hint = text.get("hint")
-            labels = (
-                text.get("labels") if isinstance(text.get("labels"), list) else None
-            )
-            if labels is None and isinstance(meta.get("labels"), list):
-                labels = meta.get("labels")
+            raw_labels = text.get("labels")
+            labels = raw_labels if isinstance(raw_labels, list) else None
+            meta_labels = meta.get("labels")
+            if labels is None and isinstance(meta_labels, list):
+                labels = meta_labels
             item: dict[str, Any] = {
                 "type": str(meta.get("type") or "string"),
                 "description": str(desc or meta.get("description") or key),
                 "hint": str(hint if hint is not None else meta.get("hint") or ""),
                 "secret": bool(meta.get("secret")),
             }
-            for opt in ("default", "options", "condition", "placeholder"):
+            for opt in ("default", "options", "condition"):
                 if meta.get(opt) is not None:
                     item[opt] = meta.get(opt)
+            placeholder = (
+                text.get("placeholder")
+                if text.get("placeholder") is not None
+                else meta.get("placeholder")
+            )
+            if placeholder is not None:
+                item["placeholder"] = placeholder
             for num in ("min", "max", "step"):
                 if meta.get(num) is not None:
                     item[num] = meta.get(num)
@@ -136,12 +224,23 @@ class WebMixin:
         return {"schema": items, "config": values, "secret_set": secret_set}
 
     async def _save_settings(
-        self, settings: dict[str, Any], username: str | None = None
+        self,
+        settings: dict[str, Any],
+        username: str | None = None,
+        locale: str = "zh-CN",
     ) -> dict[str, Any]:
         """校验并保存设置页提交的配置，随后重建运行期对象使其立即生效。"""
         schema = self._conf_schema()
+        en = is_english_locale(locale)
+
+        def msg(zh: str, en_text: str) -> str:
+            return en_text if en else zh
+
         if not isinstance(settings, dict):
-            return {"ok": False, "error": "设置数据格式错误"}
+            return {
+                "ok": False,
+                "error": msg("设置数据格式错误", "invalid settings payload"),
+            }
         updated: dict[str, Any] = {}
         dropped: dict[str, list[str]] = {}
         for key, raw in settings.items():
@@ -163,7 +262,13 @@ class WebMixin:
                 try:
                     val = int(float(raw)) if typ == "int" else float(raw)
                 except (TypeError, ValueError):
-                    return {"ok": False, "error": f"配置项 {key} 需要数字"}
+                    return {
+                        "ok": False,
+                        "error": msg(
+                            f"配置项 {key} 需要数字",
+                            f"setting {key} must be a number",
+                        ),
+                    }
                 if meta.get("min") is not None:
                     val = max(meta["min"], val)
                 if meta.get("max") is not None:
@@ -175,7 +280,13 @@ class WebMixin:
                 if isinstance(items_raw, str):
                     items_raw = [items_raw]
                 if not isinstance(items_raw, (list, tuple)):
-                    return {"ok": False, "error": f"配置项 {key} 需要列表"}
+                    return {
+                        "ok": False,
+                        "error": msg(
+                            f"配置项 {key} 需要列表",
+                            f"setting {key} must be a list",
+                        ),
+                    }
                 cleaned: list[str] = []
                 for entry in items_raw:
                     # 兼容把多个值拼成一项（如 "qq_official,webchat"）的历史/误输入数据。
@@ -193,9 +304,11 @@ class WebMixin:
                         if not cleaned:
                             return {
                                 "ok": False,
-                                "error": (
+                                "error": msg(
                                     f"配置项 {key} 包含不支持的选项: {', '.join(bad)}"
-                                    f"（可选值：{', '.join(options_s)}）"
+                                    f"（可选值：{', '.join(options_s)}）",
+                                    f"setting {key} contains unsupported options: "
+                                    f"{', '.join(bad)} (allowed: {', '.join(options_s)})",
                                 ),
                             }
                         dropped.setdefault(key, []).extend(bad)
@@ -210,11 +323,17 @@ class WebMixin:
                     if val not in options_s:
                         return {
                             "ok": False,
-                            "error": f"配置项 {key} 的值无效: {val}",
+                            "error": msg(
+                                f"配置项 {key} 的值无效: {val}",
+                                f"invalid value for setting {key}: {val}",
+                            ),
                         }
             updated[key] = val
         if not updated:
-            return {"ok": False, "error": "没有可保存的设置项"}
+            return {
+                "ok": False,
+                "error": msg("没有可保存的设置项", "no valid settings"),
+            }
         try:
             for key, val in updated.items():
                 self.config[key] = val
@@ -223,7 +342,14 @@ class WebMixin:
                 save()
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("保存设置失败: %s", exc)
-            return {"ok": False, "error": f"保存配置失败: {exc}"}
+            return {
+                "ok": False,
+                "error": (
+                    f"failed to save configuration: {exc}"
+                    if en
+                    else f"保存配置失败: {exc}"
+                ),
+            }
         self._apply_runtime_config()
         try:
             await self._load_secret_fingerprint()
@@ -242,8 +368,8 @@ class WebMixin:
             )
         return {
             "ok": True,
-            "settings": self._settings_payload(),
-            "dashboard": self._dashboard_payload(),
+            "settings": self._settings_payload(locale),
+            "dashboard": self._dashboard_payload(locale),
             "dropped": dropped,
         }
 
@@ -340,9 +466,13 @@ class WebMixin:
             self.logger.warning("注册插件视图 Web API 失败: %s", exc)
 
     async def _dashboard_action(
-        self, payload: dict[str, Any], username: str | None = None
+        self,
+        payload: dict[str, Any],
+        username: str | None = None,
+        locale: str = "zh-CN",
     ) -> dict[str, Any]:
         """执行视图按钮操作：probe / ack / mute / test / run_cycle / detect_http。"""
+        en = is_english_locale(locale)
         action = str(payload.get("action", "") or "").strip().lower()
         target = str(payload.get("target", "") or "").strip()
         targets = list(self._targets)
@@ -437,13 +567,22 @@ class WebMixin:
                 }
             notifiers = self._build_notifiers(channel)
             if not notifiers:
-                label = dict(CHANNEL_CATALOG).get(channel, channel)
+                label = channel_label(channel, locale)
+                sep = ": " if en else "："
                 related = [
                     item
-                    for item in self._channels_config_warnings()
-                    if item.startswith(label + "：")
+                    for item in self._channels_config_warnings(locale)
+                    if item.startswith(label + sep)
                 ]
-                hint = "；".join(related) if related else "该渠道未启用或配置不完整"
+                hint = (
+                    ("；" if not en else "; ").join(related)
+                    if related
+                    else (
+                        "channel disabled or configuration incomplete"
+                        if en
+                        else "该渠道未启用或配置不完整"
+                    )
+                )
                 return {
                     "ok": False,
                     "action": action,
@@ -481,7 +620,7 @@ class WebMixin:
             return {
                 "ok": True,
                 "action": action,
-                "dashboard": self._dashboard_payload(),
+                "dashboard": self._dashboard_payload(locale),
             }
         if action == "detect_http":
             token = str(
@@ -493,7 +632,7 @@ class WebMixin:
                 return {
                     "ok": False,
                     "action": action,
-                    "error": f"检测失败：{exc}",
+                    "error": f"detect failed: {exc}" if en else f"检测失败：{exc}",
                 }
             return {
                 "ok": True,
@@ -591,18 +730,17 @@ class WebMixin:
         sys_info = self._system_snapshot()
         if not sys_info.get("available"):
             return
-        cpu = sys_info.get("cpu") if isinstance(sys_info.get("cpu"), dict) else {}
-        memory = (
-            sys_info.get("memory") if isinstance(sys_info.get("memory"), dict) else {}
-        )
-        disk = sys_info.get("disk") if isinstance(sys_info.get("disk"), dict) else {}
-        process = (
-            sys_info.get("process") if isinstance(sys_info.get("process"), dict) else {}
-        )
-        host = (
-            sys_info.get("system") if isinstance(sys_info.get("system"), dict) else {}
-        )
-        net = sys_info.get("net") if isinstance(sys_info.get("net"), dict) else {}
+
+        def _section(name: str) -> dict[str, Any]:
+            raw = sys_info.get(name)
+            return raw if isinstance(raw, dict) else {}
+
+        cpu = _section("cpu")
+        memory = _section("memory")
+        disk = _section("disk")
+        process = _section("process")
+        host = _section("system")
+        net = _section("net")
         emit(
             "astrbot_watchdog_system_cpu_percent",
             "Host CPU usage percent",
@@ -738,9 +876,11 @@ class WebMixin:
         }
 
     def _channel_details(
-        self, built: list[Any] | None = None
+        self, built: list[Any] | None = None, locale: str = "zh-CN"
     ) -> tuple[list[dict[str, Any]], list[str]]:
         """看板「通知渠道」面板数据：启用/配置状态、问题提示、熔断与最近测试。"""
+        en = is_english_locale(locale)
+        sep = ": " if en else "："
         try:
             ch_cfg = self._channels_cfg()
         except Exception:  # noqa: BLE001
@@ -754,7 +894,7 @@ class WebMixin:
                 built = []
         names = [str(getattr(item, "name", "")) for item in built]
         try:
-            warnings = self._channels_config_warnings()
+            warnings = self._channels_config_warnings(locale)
         except Exception:  # noqa: BLE001
             warnings = []
         try:
@@ -773,7 +913,8 @@ class WebMixin:
             return bool(sub.get("enable")) if isinstance(sub, dict) else False
 
         details: list[dict[str, Any]] = []
-        for key, label in CHANNEL_CATALOG:
+        for key, _label in CHANNEL_CATALOG:
+            label = channel_label(key, locale)
             enabled = _enabled(key)
             if key == "platform":
                 configured = any(name.startswith("platform:") for name in names)
@@ -786,9 +927,16 @@ class WebMixin:
                 configured = key in names
                 st = breaker_snap.get(key)
                 entries = [st] if isinstance(st, dict) else []
-            issues = [item for item in warnings if item.startswith(label + "：")]
+            issues = [item for item in warnings if item.startswith(label + sep)]
             if enabled and not configured and not issues:
-                issues.append(f"{label}：配置不完整或未绑定会话")
+                issues.append(
+                    f"{label}{sep}"
+                    + (
+                        "configuration incomplete or no session bound"
+                        if en
+                        else "配置不完整或未绑定会话"
+                    )
+                )
             failures = max((int(st.get("failures", 0)) for st in entries), default=0)
             open_until = max(
                 (float(st.get("open_until", 0.0)) for st in entries), default=0.0
@@ -812,7 +960,7 @@ class WebMixin:
             )
         return details, warnings
 
-    def _dashboard_payload(self) -> dict[str, Any]:
+    def _dashboard_payload(self, locale: str = "zh-CN") -> dict[str, Any]:
         """汇总视图看板数据：各目标状态 / 统计 / 未送达 / 熔断 / 最近事件。"""
         # 看板轮询顺带触发到期后的后台刷新（不阻塞本次响应）。
         for hook_name in ("_schedule_balance_refresh", "_schedule_usage_refresh"):
@@ -868,7 +1016,9 @@ class WebMixin:
         except Exception:  # noqa: BLE001
             built_notifiers = []
         channels = [str(getattr(item, "name", "")) for item in built_notifiers]
-        channel_details, channel_warnings = self._channel_details(built_notifiers)
+        channel_details, channel_warnings = self._channel_details(
+            built_notifiers, locale
+        )
         return {
             "enabled": bool(self._cfg("enabled", True)),
             "targets": targets,

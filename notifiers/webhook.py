@@ -223,7 +223,7 @@ class WebhookNotifier(BaseNotifier):
         if self.webhook_type == "telegram":
             # Telegram Bot API：URL 形如 https://api.telegram.org/bot<token>/sendMessage，
             # secret 填 chat_id（可选）。
-            body: dict[str, Any] = {
+            body = {
                 "text": content[:4000],
                 "disable_web_page_preview": True,
             }

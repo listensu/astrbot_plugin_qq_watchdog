@@ -10,12 +10,28 @@ from .state_machine import WatchStateMachine
 from .utils import _KV_BINDINGS_KEY
 from .utils import _KV_SECRET_FP_KEY
 from .utils import _safe_int
+from .utils import channel_label
+from .utils import is_english_locale
 from .utils import md5_fingerprint
 from typing import Any
 
 
 class ConfigMixin:
     """ConfigMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
+
+    # 以下成员由 QQWatchdogPlugin.__init__ 或其他 Mixin 提供：仅作类型声明，运行期不赋值。
+    _build_notifiers: Any
+    _group_last_msg: Any
+    _last_resolved_platform: Any
+    _primary_target: Any
+    _service_spec_by_label: Any
+    _targets: Any
+    config: Any
+    context: Any
+    get_kv_data: Any
+    logger: Any
+    put_kv_data: Any
+    store: Any
 
     def _cfg(self, key: str, default: Any = None) -> Any:
         """读取配置，缺失时返回默认值。"""
@@ -195,41 +211,50 @@ class ConfigMixin:
         }
         return channels
 
-    def _channels_config_warnings(self) -> list[str]:
-        """校验已启用渠道的必填参数，返回人可读的问题列表（不阻断运行）。"""
+    def _channels_config_warnings(self, locale: str = "zh-CN") -> list[str]:
+        """校验已启用渠道的必填参数，返回人可读的问题列表（不阻断运行）。
+
+        locale 为英文时输出英文提示（看板英文界面用）；默认中文不影响命令输出。
+        """
+        en = is_english_locale(locale)
+        sep = ": " if en else "："
         problems: list[str] = []
+
+        def add(key: str, zh: str, en_text: str) -> None:
+            problems.append(f"{channel_label(key, locale)}{sep}{en_text if en else zh}")
+
         ch = self._channels_cfg()
         email = ch.get("email", {})
         if email.get("enable"):
             if not str(email.get("smtp_host", "")).strip():
-                problems.append("邮件：未填 SMTP 服务器")
+                add("email", "未填 SMTP 服务器", "SMTP server is empty")
             if not str(email.get("username", "")).strip():
-                problems.append("邮件：未填邮箱账号")
+                add("email", "未填邮箱账号", "email account is empty")
             if not str(email.get("password", "")).strip():
-                problems.append("邮件：未填授权码")
+                add("email", "未填授权码", "password / auth code is empty")
             if not str(email.get("recipients", "")).strip():
-                problems.append("邮件：未填收件人")
+                add("email", "未填收件人", "recipients is empty")
         hook = ch.get("webhook", {})
         if hook.get("enable") and not str(hook.get("url", "")).strip():
-            problems.append("Webhook：未填地址")
+            add("webhook", "未填地址", "URL is empty")
         wecom = ch.get("wecom", {})
         if wecom.get("enable") and not str(wecom.get("url", "")).strip():
-            problems.append("企业微信：未填 Webhook 地址")
+            add("wecom", "未填 Webhook 地址", "Webhook URL is empty")
         dingtalk = ch.get("dingtalk", {})
         if dingtalk.get("enable") and not str(dingtalk.get("url", "")).strip():
-            problems.append("钉钉：未填 Webhook 地址")
+            add("dingtalk", "未填 Webhook 地址", "Webhook URL is empty")
         bark = ch.get("bark", {})
         if bark.get("enable") and not str(bark.get("key", "")).strip():
-            problems.append("Bark：未填设备 Key")
+            add("bark", "未填设备 Key", "device key is empty")
         serverchan = ch.get("serverchan", {})
         if serverchan.get("enable") and not str(serverchan.get("sendkey", "")).strip():
-            problems.append("Server酱：未填 SendKey")
+            add("serverchan", "未填 SendKey", "SendKey is empty")
         telegram = ch.get("telegram", {})
         if telegram.get("enable"):
             if not str(telegram.get("token", "")).strip():
-                problems.append("Telegram：未填 Bot Token")
+                add("telegram", "未填 Bot Token", "Bot Token is empty")
             if not str(telegram.get("chat_id", "")).strip():
-                problems.append("Telegram：未填 Chat ID")
+                add("telegram", "未填 Chat ID", "Chat ID is empty")
         return problems
 
     def _channels_health_text(self) -> str:

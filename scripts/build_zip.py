@@ -45,6 +45,8 @@ WHITELIST = [
     "notifiers/webhook.py",
     "notifiers/channels.py",
     "views/status/index.html",
+    "views/status/app.css",
+    "views/status/app.js",
 ]
 
 # 二进制原样写入；其余按文本强制 LF，保证 Windows 本地打包与 CI（Linux）产物字节一致。

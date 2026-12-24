@@ -52,6 +52,15 @@ async def fetch_usage_rows(db: Any, start_utc: datetime) -> list[dict[str, Any]]
 class UsageMixin:
     """UsageMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
 
+    # 以下成员由 QQWatchdogPlugin.__init__ 或其他 Mixin 提供：仅作类型声明，运行期不赋值。
+    _usage_task: Any
+    _cfg: Any
+    _get_locale_for: Any
+    _send_rendered: Any
+    context: Any
+    logger: Any
+    store: Any
+
     # ------------------------------------------------------------------
     # 配置与缓存
     # ------------------------------------------------------------------

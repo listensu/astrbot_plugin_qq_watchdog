@@ -16,11 +16,12 @@ jobs:
       - run: pip install ruff==0.15.22 mypy==2.5.0
       - run: ruff check --isolated --no-cache .
       - run: ruff format --isolated --no-cache --check .
-      - name: Type check core modules
+      - name: Check view scripts syntax
+        run: node --check views/status/app.js
+      - name: Type check all plugin modules
         run: >-
           mypy --ignore-missing-imports --follow-imports=silent
-          state_machine.py dispatcher.py store.py i18n.py probe.py group_watch.py
-          platform_health.py balance.py usage.py
+          *.py notifiers/*.py
 
   package:
     runs-on: ubuntu-latest

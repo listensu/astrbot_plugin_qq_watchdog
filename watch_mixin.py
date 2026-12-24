@@ -29,6 +29,31 @@ from typing import Any
 class WatchMixin:
     """WatchMixin：只承载方法，不定义 __init__；由 main.QQWatchdogPlugin 多继承。"""
 
+    # 以下成员由 QQWatchdogPlugin.__init__ 或其他 Mixin 提供：仅作类型声明，运行期不赋值。
+    _group_watcher: Any
+    _reports_task: Any
+    _breaker: Any
+    _build_notifiers: Any
+    _cfg: Any
+    _emit_aggregate_alert: Any
+    _emit_alert: Any
+    _extra_probes: Any
+    _extra_sms: Any
+    _get_locale_for: Any
+    _maybe_usage_push: Any
+    _persist_target_state: Any
+    _primary_target: Any
+    _render_daily_summary: Any
+    _render_weekly_summary: Any
+    _resolve_platform_id: Any
+    _send_rendered: Any
+    _stop_event: Any
+    _targets: Any
+    logger: Any
+    probe: Any
+    sm: Any
+    store: Any
+
     async def _watch_loop(self) -> None:
         """周期探活主循环：单次异常不影响下一轮（FR-8.1）。"""
         # 先让 AstrBot 完成平台加载，避免刚启动时误判下线。
@@ -43,7 +68,7 @@ class WatchMixin:
                 if self._cfg("enabled", True):
                     await self._run_probe_cycle()
                 else:
-                    await self._maybe_scheduled_reports()
+                    self._spawn_scheduled_reports()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -84,7 +109,7 @@ class WatchMixin:
             raise
         except Exception as exc:  # noqa: BLE001 - 群事件巡检失败不影响主监控
             self.logger.warning("群事件巡检异常: %s: %s", type(exc).__name__, exc)
-        await self._maybe_scheduled_reports()
+        self._spawn_scheduled_reports()
 
     async def _run_target_cycle(
         self, target: str, sm: WatchStateMachine, probe: Any
@@ -523,6 +548,41 @@ class WatchMixin:
         snap.offline_cause = code
         snap.offline_cause_ts = time.time()
         return code
+
+    def _spawn_scheduled_reports(self) -> None:
+        """在后台任务中检查定时推送，避免推送耗时阻塞探活主循环。
+
+        同时只允许一个后台检查任务（单飞）；任务未结束时后续周期直接跳过，
+        由下一个周期再检查，不会重复发送（各定时任务本身按日期去重）。
+        """
+        task = getattr(self, "_reports_task", None)
+        if task is not None and not task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        try:
+            self._reports_task = loop.create_task(self._run_scheduled_reports())
+        except Exception:  # noqa: BLE001 - 创建后台任务失败不影响主循环
+            self._reports_task = None
+
+    async def _run_scheduled_reports(self) -> None:
+        """后台定时推送入口：异常只记录，不影响探活。"""
+        try:
+            await self._maybe_scheduled_reports()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("定时推送任务异常: %s: %s", type(exc).__name__, exc)
+        finally:
+            # 推送完成即落盘去重标记，避免重启后重复发送。
+            try:
+                self.store.flush()
+            except Exception as exc:  # noqa: BLE001
+                self.logger.warning(
+                    "定时推送后落盘失败: %s: %s", type(exc).__name__, exc
+                )
 
     async def _maybe_scheduled_reports(self, now: datetime | None = None) -> None:
         """发送到点的每日摘要 / 周报（单类异常不影响另一类）。"""
