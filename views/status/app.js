@@ -27,6 +27,7 @@
   "读取 AstrBot 模型请求账本统计 Token 用量；可设每日 / 每周定时推送": "Aggregate token usage from AstrBot's model request ledger; optional daily / weekly scheduled push",
   "告警渠道": "Alert channels",
   "邮件、Webhook、平台会话参数，以及企业微信 / 钉钉 / Bark / Server酱 / Telegram 推送渠道、降级顺序、重试与渠道熔断": "Email, webhook, platform-session and WeCom / DingTalk / Bark / ServerChan / Telegram settings, plus fallback order, retries and channel breaker",
+  "先在「渠道优先级」勾选要用的渠道，下方只显示已勾选渠道的配置；取消勾选即隐藏并停用该渠道": "Check the channels you use in Channel priority; only checked channels show their settings below — unchecking hides and disables that channel",
   "告警策略": "Alert policy",
   "静默时段/维护窗口、ACK 与升级链、聚合、抖动抑制、每日摘要/周报与管理员限制": "Quiet hours / maintenance windows, ACK and escalation chain, aggregation, flap suppression, daily summary / weekly report and admin-only limit",
   "消息模板": "Message templates",
@@ -373,9 +374,10 @@
     {
       id: "channels",
       title: "告警渠道",
-      desc: "邮件、Webhook、平台会话参数，以及企业微信 / 钉钉 / Bark / Server酱 / Telegram 推送渠道、降级顺序、重试与渠道熔断",
+      desc: "先在「渠道优先级」勾选要用的渠道，下方只显示已勾选渠道的配置；取消勾选即隐藏并停用该渠道",
       open: true,
       keys: [
+        "channel_order",
         "email_enable", "email_smtp_host", "email_smtp_port", "email_use_ssl",
         "email_username", "email_password", "email_sender", "email_recipients",
         "webhook_enable", "webhook_url", "webhook_secret", "webhook_type",
@@ -386,7 +388,7 @@
         "bark_enable", "bark_server", "bark_key",
         "serverchan_enable", "serverchan_sendkey",
         "telegram_enable", "telegram_bot_token", "telegram_chat_id", "telegram_api_base",
-        "channel_order", "dispatch_mode", "channel_retries",
+        "dispatch_mode", "channel_retries",
         "channel_breaker_threshold", "channel_breaker_cooldown"
       ]
     },
@@ -416,6 +418,23 @@
       ]
     }
   ];
+  // 渠道优先级勾选值 → 该渠道在设置页展示/收起的字段（首项为启用开关）。
+  const CHANNEL_FIELDS = {
+    email: ["email_enable", "email_smtp_host", "email_smtp_port", "email_use_ssl",
+      "email_username", "email_password", "email_sender", "email_recipients"],
+    webhook: ["webhook_enable", "webhook_url", "webhook_secret", "webhook_type",
+      "webhook_template", "webhook_sign_enable"],
+    platform: ["platform_enable", "platform_channel", "platform_umo"],
+    wecom: ["wecom_enable", "wecom_url"],
+    dingtalk: ["dingtalk_enable", "dingtalk_url", "dingtalk_secret"],
+    bark: ["bark_enable", "bark_server", "bark_key"],
+    serverchan: ["serverchan_enable", "serverchan_sendkey"],
+    telegram: ["telegram_enable", "telegram_bot_token", "telegram_chat_id", "telegram_api_base"]
+  };
+  const FIELD_CHANNEL = {};
+  Object.keys(CHANNEL_FIELDS).forEach((channel) => {
+    CHANNEL_FIELDS[channel].forEach((key) => { FIELD_CHANNEL[key] = channel; });
+  });
   const settingsState = {
     loaded: false,
     loading: false,
@@ -1389,15 +1408,34 @@
 
   function updateFieldVisibility() {
     const schema = settingsState.schema || {};
+    const order = (Array.isArray(settingsState.config.channel_order) ? settingsState.config.channel_order : []).map(String);
     document.querySelectorAll("#settingsContent [data-setting-row]").forEach((row) => {
       const key = row.getAttribute("data-setting-row");
       const meta = schema[key] || {};
       const condition = meta.condition;
+      const channel = FIELD_CHANNEL[key];
       let visible = true;
-      if (condition && typeof condition === "object") {
+      if (channel) {
+        // 渠道配置只在「渠道优先级」勾选该渠道时显示；勾选后不再受启用开关的 condition 遮挡。
+        visible = order.indexOf(channel) >= 0;
+      } else if (condition && typeof condition === "object") {
         visible = Object.keys(condition).every((dep) => settingsState.config[dep] === condition[dep]);
       }
       row.classList.toggle("is-hidden", !visible);
+    });
+  }
+
+  function syncChannelEnableStates() {
+    const order = (Array.isArray(settingsState.config.channel_order) ? settingsState.config.channel_order : []).map(String);
+    Object.keys(CHANNEL_FIELDS).forEach((channel) => {
+      const enableKey = CHANNEL_FIELDS[channel][0];
+      if (!enableKey.endsWith("_enable")) return;
+      const on = order.indexOf(channel) >= 0;
+      settingsState.config[enableKey] = on;
+      const input = document.querySelector('#settingsContent [data-bool="' + enableKey + '"]');
+      if (input) input.checked = on;
+      const label = document.querySelector('#settingsContent [data-switch-state="' + enableKey + '"]');
+      if (label) label.textContent = on ? T("已开启") : T("已关闭");
     });
   }
 
@@ -1852,6 +1890,10 @@
       if (el.checked && idx < 0) list.push(option);
       if (!el.checked && idx >= 0) list.splice(idx, 1);
       settingsState.config[listKey] = list;
+      if (listKey === "channel_order") {
+        // 勾选/取消渠道优先级时同步对应渠道的启用开关：勾选即启用，取消即停用。
+        syncChannelEnableStates();
+      }
       afterSettingsChange();
       return;
     }
