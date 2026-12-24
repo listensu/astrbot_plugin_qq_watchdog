@@ -43,7 +43,7 @@
 Get-FileHash .\astrbot_plugin_qq_watchdog.zip -Algorithm SHA256
 ```
 
-SHA-256：`d9bc5b25cd68fbd4a1ece4a8b47501dcebaacedc8fcda045549635aa8b214f33（225503 字节 / 36 文件）`
+SHA-256：`d4b8b52e7d82de2e62f8e962798fdb4e63d06b5a5c61374dbfea980c56451599`（225492 字节 / 36 文件）
 
 ## v1.4.6 — 2026-12-24
 
