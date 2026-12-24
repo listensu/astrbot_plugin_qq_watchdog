@@ -249,6 +249,9 @@
     <div class="settings-footer">
       <div class="settings-footer-status" id="settingsFooterText">正在加载设置…</div>
       <div class="settings-footer-actions">
+        <button type="button" class="btn btn-ghost" data-act="export_settings">导出设置</button>
+        <button type="button" class="btn btn-ghost" data-act="import_settings">导入设置</button>
+        <input type="file" id="importSettingsFile" accept=".json,application/json" hidden />
         <button type="button" class="btn btn-ghost" data-act="reload_settings">重新加载</button>
         <button type="button" class="btn btn-primary save-settings-btn" data-act="save_settings" disabled>保存设置</button>
       </div>

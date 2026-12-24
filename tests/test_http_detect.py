@@ -13,7 +13,9 @@ from astrbot_plugin_qq_watchdog import probe as probe_mod  # noqa: E402
 from astrbot_plugin_qq_watchdog import web_mixin as web_mod  # noqa: E402
 from astrbot_plugin_qq_watchdog.main import QQWatchdogPlugin  # noqa: E402
 from astrbot_plugin_qq_watchdog.probe import (  # noqa: E402
+    DEFAULT_DETECT_HOSTS,
     DEFAULT_ONEBOT_HTTP_PORTS,
+    _parse_hosts,
     _parse_ports,
     detect_onebot_http_api,
 )
@@ -111,6 +113,55 @@ def test_parse_ports_defaults_and_sanitize() -> None:
     assert _parse_ports("x") == [3000, 3001, 5700, 6700]
 
 
+def test_parse_hosts_defaults_container_and_cleanup() -> None:
+    """自动检测默认扫描本机回环与容器常见服务名；显式传 host/hosts 可覆盖。"""
+    assert list(DEFAULT_DETECT_HOSTS) == ["127.0.0.1", "napcat", "host.docker.internal"]
+    assert _parse_hosts() == ["127.0.0.1", "napcat", "host.docker.internal"]
+    assert _parse_hosts(host="127.0.0.1") == ["127.0.0.1"]
+    assert _parse_hosts(hosts=["127.0.0.1", "napcat", "127.0.0.1"]) == [
+        "127.0.0.1",
+        "napcat",
+    ]
+    assert _parse_hosts(hosts="napcat, host.docker.internal") == [
+        "napcat",
+        "host.docker.internal",
+    ]
+    assert _parse_hosts(hosts="http://napcat/get_status") == ["napcat"]
+    assert _parse_hosts(hosts=" , ") == ["127.0.0.1"]
+    assert _parse_hosts(hosts=123) == ["127.0.0.1"]
+
+
+def test_detect_onebot_http_api_scan_container_hosts(monkeypatch) -> None:
+    """容器场景：本机回环没有时，自动探测 napcat 服务名的 OneBot HTTP API。"""
+    routes = {
+        "http://napcat:3000/get_status": FakeResponse(
+            200, {"status": "ok", "retcode": 0, "data": {"online": True, "good": True}}
+        ),
+    }
+    _patch_httpx(monkeypatch, routes)
+    results = asyncio.run(detect_onebot_http_api(ports=[3000], timeout=0.3))
+    assert [item["host"] for item in results] == [
+        "127.0.0.1",
+        "napcat",
+        "host.docker.internal",
+    ]
+    assert [item["ok"] for item in results] == [False, True, False]
+    found = results[1]
+    assert found["host"] == "napcat"
+    assert found["port"] == 3000
+    assert found["url"] == "http://napcat:3000/get_status"
+    assert found["online"] is True
+
+    explicit = asyncio.run(
+        detect_onebot_http_api(host="127.0.0.1", ports=[3000], timeout=0.3)
+    )
+    assert [item["host"] for item in explicit] == ["127.0.0.1"]
+    custom = asyncio.run(
+        detect_onebot_http_api(hosts=["napcat"], ports=[3000], timeout=0.3)
+    )
+    assert [item["host"] for item in custom] == ["napcat"]
+
+
 def test_detect_onebot_http_api_finds_online_and_offline(monkeypatch) -> None:
     routes = {
         "http://127.0.0.1:3000/get_status": FakeResponse(
@@ -125,7 +176,9 @@ def test_detect_onebot_http_api_finds_online_and_offline(monkeypatch) -> None:
     }
     _patch_httpx(monkeypatch, routes)
     results = asyncio.run(
-        detect_onebot_http_api(ports="3000,3001,5700,6700", timeout=0.5)
+        detect_onebot_http_api(
+            host="127.0.0.1", ports="3000,3001,5700,6700", timeout=0.5
+        )
     )
     assert [item["port"] for item in results] == [3000, 3001, 5700, 6700]
     first, second, third, fourth = results
@@ -146,7 +199,9 @@ def test_detect_onebot_http_api_rejects_non_onebot(monkeypatch) -> None:
         "http://127.0.0.1:3001/get_status": FakeResponse(200, {"hello": "world"}),
     }
     _patch_httpx(monkeypatch, routes)
-    results = asyncio.run(detect_onebot_http_api(ports=[3000, 3001], timeout=0.4))
+    results = asyncio.run(
+        detect_onebot_http_api(host="127.0.0.1", ports=[3000, 3001], timeout=0.4)
+    )
     assert [item["ok"] for item in results] == [False, False]
     assert "非 JSON" in results[0]["reason"]
     assert "OneBot" in results[1]["reason"]

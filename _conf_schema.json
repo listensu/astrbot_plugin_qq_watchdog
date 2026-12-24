@@ -519,13 +519,14 @@
     "type": "string",
     "default": "",
     "placeholder": "http://127.0.0.1:5700/get_status",
-    "hint": "可选。填写后多一种探活方式；留空则只用平台接口+心跳。填了它还可启用下面的账号登录态/群活跃度检查。可在看板「设置」页点「自动检测」探测本机 3000/3001/5700/6700 端口。容器/远程部署时不要填 127.0.0.1，改填协议端容器名或宿主机地址，并配合下方 Token。",
+    "hint": "可选。填写后多一种探活方式；留空则只用平台接口+心跳。填了它还可启用下面的账号登录态/群活跃度检查。可在看板「设置」页点「自动检测」扫描本机 127.0.0.1 与容器常见服务名（napcat / host.docker.internal）的 3000/3001/5700/6700 端口。容器/远程部署时不要填 127.0.0.1，改填协议端容器名或宿主机地址，并配合下方 Token。",
     "collapsed": true
   },
   "http_token": {
     "description": "协议端 HTTP API Token",
     "type": "string",
     "default": "",
+    "secret": true,
     "placeholder": "与协议端 HTTP 服务器 Token 保持一致；未启用鉴权留空",
     "hint": "可选。协议端 HTTP 服务器设置了 Token 时填写，插件以 Authorization: Bearer 方式携带；填错会收到 403 并判定探活失败。只监听 127.0.0.1 且未设置 Token 时留空即可；跨容器/远程部署通常必须设置 Token（NapCat 未设 Token 时会强制限制 Host 为 127.0.0.1）。",
     "collapsed": true

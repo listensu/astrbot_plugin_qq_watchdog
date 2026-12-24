@@ -10,6 +10,7 @@ CPU / 内存 / 磁盘 / 进程均取自 psutil。psutil 是 AstrBot 的必装依
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import time
@@ -26,6 +27,25 @@ except Exception:  # noqa: BLE001 - 任何导入异常都视为不可用
 _LOAD_AVG_PLATFORMS = ("Linux", "Darwin")
 # 看板趋势图保留的最近采样点数（按 30s 探活周期约 2 小时）。
 HISTORY_MAX_POINTS = 240
+# 趋势历史落盘文件（位于插件数据目录，重启 AstrBot 后仍能接上趋势图）。
+HISTORY_FILENAME = "trend_history.json"
+# 落盘节流间隔（秒）：太频繁写盘没有意义，异常退出最多丢最近 1 分钟内的点。
+HISTORY_FLUSH_INTERVAL = 60.0
+
+
+def _point_number(value: Any, default: float = 0.0) -> float:
+    """把历史点里的数值安全转成 float（兼容 None / 脏数据）。"""
+    try:
+        return round(float(value), 1)
+    except (TypeError, ValueError):
+        return default
+
+
+def _point_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
 
 
 def _round1(value: Any) -> float:
@@ -63,10 +83,75 @@ class SystemSampler:
         # 上一次网络采样：(时间戳, 累计发送字节, 累计接收字节)。
         self._net_prev: tuple[float, int, int] | None = None
         self._primed = False
-        # 最近若干次采样点（内存环形缓冲，供看板趋势图使用）。
+        # 最近若干次采样点（内存环形缓冲 + 数据目录文件持久化，供看板趋势图使用）。
         self._history: deque[dict[str, Any]] = deque(maxlen=HISTORY_MAX_POINTS)
+        self._history_path = Path(data_path) / HISTORY_FILENAME
+        self._history_dirty = False
+        self._history_saved_at = 0.0
+        self._load_history()
         if psutil is not None:
             self.prime()
+
+    def _load_history(self) -> None:
+        """启动时从数据目录恢复趋势点；文件缺失/损坏时按空历史继续。"""
+        try:
+            raw = json.loads(self._history_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        items = raw if isinstance(raw, list) else []
+        parsed: list[dict[str, Any]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            ts = item.get("ts")
+            if ts is None or isinstance(ts, bool):
+                continue
+            try:
+                ts_value = float(str(ts))
+            except (TypeError, ValueError):
+                continue
+            sent = item.get("net_sent_rate_bps")
+            recv = item.get("net_recv_rate_bps")
+            parsed.append(
+                {
+                    "ts": _point_number(ts_value),
+                    "cpu": _point_number(item.get("cpu")),
+                    "memory": _point_number(item.get("memory")),
+                    "disk": _point_number(item.get("disk")),
+                    "process_cpu": _point_number(item.get("process_cpu")),
+                    "process_rss_bytes": _point_int(item.get("process_rss_bytes")),
+                    "net_sent_rate_bps": None if sent is None else _point_number(sent),
+                    "net_recv_rate_bps": None if recv is None else _point_number(recv),
+                }
+            )
+        self._history.extend(parsed[-HISTORY_MAX_POINTS:])
+
+    def _persist_history(self) -> None:
+        """把趋势历史原子写入数据目录（节流：最多每 60s 一次）。"""
+        now = time.time()
+        if now - self._history_saved_at < HISTORY_FLUSH_INTERVAL:
+            return
+        tmp = self._history_path.with_suffix(".json.tmp")
+        try:
+            tmp.write_text(
+                json.dumps(
+                    list(self._history), ensure_ascii=False, separators=(",", ":")
+                ),
+                encoding="utf-8",
+            )
+            tmp.replace(self._history_path)
+            self._history_dirty = False
+            self._history_saved_at = now
+        except OSError:
+            # 落盘失败不影响采集（数据目录只读等场景降级为纯内存趋势）。
+            pass
+
+    def flush_history(self) -> None:
+        """立即落盘未保存的趋势历史（插件停止前调用）。"""
+        if not self._history_dirty:
+            return
+        self._history_saved_at = 0.0
+        self._persist_history()
 
     def prime(self) -> None:
         """预热 CPU 采样基线（psutil 首次 ``cpu_percent`` 恒为 0.0）。"""
@@ -137,6 +222,8 @@ class SystemSampler:
                 "net_recv_rate_bps": net.get("recv_rate_bps"),
             }
         )
+        self._history_dirty = True
+        self._persist_history()
 
     def sample_history(self) -> dict[str, Any]:
         """采集一次并记入趋势历史（返回本次快照，异常时降级）。"""

@@ -33,6 +33,7 @@ from .state_machine import WatchState
 from .state_machine import WatchStateMachine
 from .store import WatchStore
 from .sysinfo import SystemSampler
+from .utils import CHANNEL_CATALOG
 from .utils import PLUGIN_NAME
 from .utils import _KV_BINDINGS_KEY  # noqa: F401  重导出：兼容旧引用/测试
 from .utils import _KV_SECRET_FP_KEY  # noqa: F401
@@ -53,6 +54,7 @@ from .utils import _sum_days
 from .utils import format_bytes
 from .utils import normalize_channel_name
 from .utils import md5_fingerprint
+from .utils import prune_channel_tests
 from astrbot.api import AstrBotConfig
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.event import filter
@@ -142,8 +144,11 @@ class QQWatchdogPlugin(
             threshold=_safe_int(self._cfg("channel_breaker_threshold", 3), 3),
             cooldown=_safe_int(self._cfg("channel_breaker_cooldown", 300), 300),
         )
-        # 看板单渠道测试的最近结果（内存态）：channel -> {ts, ok, delivered, failed}
-        self._channel_test_results: dict[str, dict[str, Any]] = {}
+        # 看板单渠道测试的最近结果（持久化到 state.json）：channel -> {ts, ok, delivered, failed}
+        self._channel_test_results: dict[str, dict[str, Any]] = prune_channel_tests(
+            self.store.get_channel_tests(),
+            {key for key, _label in CHANNEL_CATALOG},
+        )
         # 平台监控目标：watch_targets 非空时覆盖 watch_target；首项为主目标（self.sm/self.probe）。
         self._platform_targets = self._configured_targets()
         # 通用服务探活目标（HTTP/TCP）：与平台目标共用状态机、告警与统计。
@@ -234,6 +239,13 @@ class QQWatchdogPlugin(
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
         self._reports_task = None
+        sampler = getattr(self, "_sys_sampler", None)
+        flush_history = getattr(sampler, "flush_history", None)
+        if callable(flush_history):
+            try:
+                flush_history()
+            except Exception:  # noqa: BLE001 - 趋势落盘失败不影响插件停止
+                pass
         self.store.flush()
         self.logger.info("监控已停止")
 

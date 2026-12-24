@@ -114,6 +114,12 @@ async def check_external_connectivity(
 
 
 DEFAULT_ONEBOT_HTTP_PORTS: tuple[int, ...] = (3000, 3001, 5700, 6700)
+# 自动检测的候选主机：先本机回环，再尝试容器部署常见服务名 / Docker 宿主机别名。
+DEFAULT_DETECT_HOSTS: tuple[str, ...] = (
+    "127.0.0.1",
+    "napcat",
+    "host.docker.internal",
+)
 
 
 def _parse_ports(raw: Any) -> list[int]:
@@ -137,12 +143,37 @@ def _parse_ports(raw: Any) -> list[int]:
     return ports or list(DEFAULT_ONEBOT_HTTP_PORTS)
 
 
+def _parse_hosts(host: str | None = None, hosts: Any = None) -> list[str]:
+    """解析自动检测候选主机：显式 host 优先，其次 hosts，最后默认候选列表。"""
+    if host is not None and str(host).strip():
+        raw_items: list[str] = [str(host)]
+    elif hosts is not None:
+        if isinstance(hosts, str):
+            raw_items = re.split(r"[,，;；\s]+", hosts)
+        elif isinstance(hosts, (list, tuple, set)):
+            raw_items = [str(item) for item in hosts]
+        else:
+            raw_items = []
+    else:
+        raw_items = list(DEFAULT_DETECT_HOSTS)
+    cleaned: list[str] = []
+    for item in raw_items:
+        text = str(item).strip()
+        # 容忍误填成 URL 或带路径的值，只保留主机部分。
+        text = re.sub(r"^https?://", "", text, flags=re.IGNORECASE)
+        text = text.split("/", 1)[0].strip()
+        if text and text not in cleaned:
+            cleaned.append(text)
+    return cleaned or ["127.0.0.1"]
+
+
 async def _probe_onebot_http(
-    port: int, url: str, timeout: float, token: str = ""
+    host: str, port: int, url: str, timeout: float, token: str = ""
 ) -> dict[str, Any]:
-    """探测单个候选端口的 ``/get_status`` 是否为 OneBot HTTP API。"""
+    """探测单个候选地址的 ``/get_status`` 是否为 OneBot HTTP API。"""
     started = time.monotonic()
     entry: dict[str, Any] = {
+        "host": host,
         "port": port,
         "url": url,
         "ok": False,
@@ -199,26 +230,35 @@ async def _probe_onebot_http(
 
 
 async def detect_onebot_http_api(
-    host: str = "127.0.0.1",
+    host: str | None = None,
     ports: Any = None,
     timeout: float = 0.8,
     token: str = "",
+    hosts: Any = None,
 ) -> list[dict[str, Any]]:
-    """并发探测本机常见端口上的 OneBot v11 HTTP API（看板「自动检测」）。
+    """并发探测候选主机/端口上的 OneBot v11 HTTP API（看板「自动检测」）。
 
-    对每个候选端口请求 ``/get_status``：HTTP 200 且返回 OneBot 风格 JSON
+    对每个候选地址请求 ``/get_status``：HTTP 200 且返回 OneBot 风格 JSON
     （含 retcode / status / good / online / data 之一）即视为可用候选。
-    结果保持候选端口顺序（默认 3000 / 3001 / 5700 / 6700），单个端口失败不影响其他端口。
-    ``token`` 非空时以 ``Authorization: Bearer`` 请求头携带（协议端启用鉴权时）。
+    候选地址按「主机 × 端口」展开，顺序为主机优先、端口次之：
+    默认主机为本机回环 ``127.0.0.1`` 及容器部署常见服务名 ``napcat`` /
+    ``host.docker.internal``；默认端口 3000 / 3001 / 5700 / 6700。
+    传入 ``host`` 只探测该主机；传入 ``hosts`` 可自定义候选主机列表。
+    单个地址失败不影响其他候选。``token`` 非空时以 ``Authorization: Bearer``
+    请求头携带（协议端启用鉴权时）。
     """
-    host = (host or "127.0.0.1").strip() or "127.0.0.1"
     timeout = max(0.2, min(float(timeout or 0.8), 5.0))
     targets = [
-        (port, f"http://{host}:{port}/get_status") for port in _parse_ports(ports)
+        (host_name, port, f"http://{host_name}:{port}/get_status")
+        for host_name in _parse_hosts(host, hosts)
+        for port in _parse_ports(ports)
     ]
     return list(
         await asyncio.gather(
-            *(_probe_onebot_http(port, url, timeout, token) for port, url in targets)
+            *(
+                _probe_onebot_http(host_name, port, url, timeout, token)
+                for host_name, port, url in targets
+            )
         )
     )
 

@@ -302,7 +302,7 @@
     },
     "http_status_url": {
       "description": "Adapter HTTP /get_status URL",
-      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only. Use Auto-detect on the dashboard Settings tab to scan local ports 3000/3001/5700/6700. For container/remote deployments do not use 127.0.0.1; use the adapter container name or host address together with the Token below."
+      "hint": "Optional. Adds another probe method; leave empty to use platform API + heartbeat only. Use Auto-detect on the dashboard Settings tab to scan ports 3000/3001/5700/6700 on 127.0.0.1 and common container service names (napcat / host.docker.internal). For container/remote deployments do not use 127.0.0.1; use the adapter container name or host address together with the Token below."
     },
     "http_token": {
       "description": "Adapter HTTP API Token",

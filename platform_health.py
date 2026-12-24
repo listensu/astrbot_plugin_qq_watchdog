@@ -274,7 +274,8 @@ async def fetch_lark_bot_info(
             json={"app_id": app_id, "app_secret": app_secret},
         )
         token_data = _payload_dict(resp.json())
-        if int(token_data.get("code", -1) or -1) != 0:
+        token_code = token_data.get("code", -1)
+        if int(token_code if token_code is not None else -1) != 0:
             raise RuntimeError(_text(token_data.get("msg")) or "获取飞书访问令牌失败")
         token = _text(token_data.get("tenant_access_token"))
         if not token:
@@ -284,7 +285,8 @@ async def fetch_lark_bot_info(
             headers={"Authorization": f"Bearer {token}"},
         )
         bot_data = _payload_dict(resp.json())
-        if int(bot_data.get("code", -1) or -1) != 0:
+        bot_code = bot_data.get("code", -1)
+        if int(bot_code if bot_code is not None else -1) != 0:
             raise RuntimeError(_text(bot_data.get("msg")) or "获取飞书机器人信息失败")
         bot = bot_data.get("bot")
         if not isinstance(bot, dict):

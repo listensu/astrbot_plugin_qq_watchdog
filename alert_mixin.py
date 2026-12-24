@@ -20,6 +20,7 @@ from .utils import _day_key
 from .utils import _now_text
 from .utils import _safe_int
 from .utils import _sum_days
+from .utils import is_english_locale
 from datetime import datetime
 from typing import Any
 
@@ -32,6 +33,7 @@ class AlertMixin:
     _breaker: Any
     _cfg: Any
     _channels_cfg: Any
+    _conf_schema: Any
     _offline_duration_seconds: Any
     _primary_target: Any
     _stats_bucket: Any
@@ -243,9 +245,9 @@ class AlertMixin:
             "escalate": "escalate_template",
             "flap": "flap_template",
         }.get(event, "alert_template")
-        custom = self._cfg(template_key, "")
         if event == "test":
-            custom = self._cfg("alert_template", "")
+            template_key = "alert_template"
+        custom = self._resolve_template(template_key, locale)
         if custom:
             try:
                 body = str(custom).format(**params)
@@ -257,6 +259,29 @@ class AlertMixin:
         if event == "test":
             title = f"{title} [{t('event_test', locale)}]"
         return title, body
+
+    def _resolve_template(self, key: str, locale: str) -> str:
+        """读取自定义通知模板；英文界面下把仍等于 schema 中文默认值的模板视为未自定义。
+
+        `_conf_schema.json` 中 `alert_template`/`recover_template` 的默认值是中文正文。
+        AstrBot 读取配置时会带出默认值，若英文界面直接使用会输出中文模板；因此当
+        配置值与 schema 默认值完全一致时回退内置英文模板。用户改过的自定义模板
+        （即使仍是中文）会原样保留，不擅自改写用户内容。
+        """
+        raw = str(self._cfg(key, "") or "")
+        if not raw or not is_english_locale(locale):
+            return raw
+        getter = getattr(self, "_conf_schema", None)
+        if not callable(getter):
+            return raw
+        try:
+            meta = getter().get(key)
+        except Exception:  # noqa: BLE001 - 读取 schema 失败按自定义模板处理
+            return raw
+        default = meta.get("default") if isinstance(meta, dict) else None
+        if isinstance(default, str) and raw == default:
+            return ""
+        return raw
 
     def _build_notifiers(self, channel_filter: str | None = None) -> list[BaseNotifier]:
         """按 channel_order 构造渠道列表（仅启用且参数完整的渠道）。

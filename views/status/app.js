@@ -193,7 +193,6 @@
   "已关闭": "Off",
   "已设置，留空保持不变": "Set; leave blank to keep",
   "未设置": "Not set",
-  "><button type=\"button\" class=\"btn btn-ghost detect-btn\" data-detect-http>自动检测</button></div>": "><button type=\"button\" class=\"btn btn-ghost detect-btn\" data-detect-http>Detect</button></div>",
   "<section class=\"panel\" style=\"margin-top:16px\"><div class=\"empty\">暂无可配置项</div></section>": "<section class=\"panel\" style=\"margin-top:16px\"><div class=\"empty\">No settings available</div></section>",
   "加载中…": "Loading…",
   "有未保存的修改": "Unsaved changes",
@@ -209,6 +208,8 @@
   "（在线）": " (online)",
   "未检测到可用的 OneBot HTTP API": "No available OneBot HTTP API detected",
   "（已尝试端口：": " (tried ports: ",
+  "（已尝试主机：": " (tried hosts: ",
+  "；端口：": "; ports: ",
   "，请确认协议端已开启 HTTP 服务，或手动填写地址。": ", please confirm the OneBot HTTP server is enabled or fill in the URL manually.",
   "检测中…": "Detecting…",
   "接口返回异常": "Unexpected API response",
@@ -217,6 +218,18 @@
   "<section class=\"panel\" style=\"margin-top:16px\"><div class=\"empty\">正在加载设置…</div></section>": "<section class=\"panel\" style=\"margin-top:16px\"><div class=\"empty\">Loading settings…</div></section>",
   "返回数据格式异常": "Unexpected response format",
   "设置已重新加载": "Settings reloaded",
+  "导出设置": "Export settings",
+  "导入设置": "Import settings",
+  "导出设置（不含密钥）": "Export settings (no secrets)",
+  "设置已导出": "Settings exported",
+  "设置已导出（不含密钥，导入后请重新填写密钥）": "Settings exported (secrets excluded; re-enter secret fields after importing)",
+  "导出失败：": "Export failed: ",
+  "导入失败：": "Import failed: ",
+  "导入失败：文件不是有效的 JSON": "Import failed: the file is not valid JSON",
+  "选择要导入的设置文件": "Choose a settings file to import",
+  "正在导入设置…": "Importing settings…",
+  "设置已导入并保存，密钥字段保持原值": "Settings imported and saved; secret fields are unchanged",
+  "设置已导入（已忽略不支持的选项 ": "Settings imported (ignored unsupported options: ",
   "<section class=\"panel\" style=\"margin-top:16px\"><div class=\"empty\">加载设置失败：": "<section class=\"panel\" style=\"margin-top:16px\"><div class=\"empty\">Failed to load settings: ",
   "加载设置失败：": "Failed to load settings: ",
   "没有需要保存的修改": "No changes to save",
@@ -311,7 +324,13 @@
   "保存后立即生效": "Takes effect immediately on save",
   "敏感字段不回显": "Sensitive fields are not echoed",
   "页面切换": "Switch page",
-  "运行统计": "Runtime statistics"
+  "运行统计": "Runtime statistics",
+  "\"><button type=\"button\" class=\"btn btn-ghost detect-btn\" data-detect-http>自动检测</button></div>": "\"><button type=\"button\" class=\"btn btn-ghost detect-btn\" data-detect-http>Detect</button></div>",
+  "\" aria-label=\"显示或隐藏\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></svg></button></div>": "\" aria-label=\"Show or hide\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></svg></button></div>",
+  "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v4M12 16v4M4 12h4M16 12h4\"/></svg>立即探测</button>": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v4M12 16v4M4 12h4M16 12h4\"/></svg>Probe now</button>",
+  "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.2 4.2L19 7\"/></svg>确认告警</button>": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.2 4.2L19 7\"/></svg>Acknowledge</button>",
+  "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 11v2a7 7 0 0 0 14 0v-2\"/><path d=\"M12 3v9\"/><path d=\"M8 21h8\"/></svg>静默 1h</button>": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 11v2a7 7 0 0 0 14 0v-2\"/><path d=\"M12 3v9\"/><path d=\"M8 21h8\"/></svg>Mute 1h</button>",
+  "异常": "Abnormal"
 };
   let currentLocale = "zh-CN";
   let langEn = false;
@@ -1542,9 +1561,19 @@
       return;
     }
     box.className = "detect-result error";
-    const tried = list.map((item) => (item && item.port ? String(item.port) : "")).filter(Boolean);
-    box.textContent = T("未检测到可用的 OneBot HTTP API") +
-      (tried.length ? T("（已尝试端口：") + tried.join(T("、")) + T("）") : "") +
+    const triedHosts = [];
+    const tried = [];
+    list.forEach((item) => {
+      if (!item) return;
+      if (item.host && triedHosts.indexOf(String(item.host)) < 0) triedHosts.push(String(item.host));
+      const port = item.port ? String(item.port) : "";
+      if (port && tried.indexOf(port) < 0) tried.push(port);
+    });
+    const detail = tried.length
+      ? (triedHosts.length ? T("（已尝试主机：") + triedHosts.join(T("、")) + T("；端口：") + tried.join(T("、")) + T("）")
+        : T("（已尝试端口：") + tried.join(T("、")) + T("）"))
+      : "";
+    box.textContent = T("未检测到可用的 OneBot HTTP API") + detail +
       T("，请确认协议端已开启 HTTP 服务，或手动填写地址。");
   }
 
@@ -1690,6 +1719,94 @@
     }
   }
 
+  async function exportSettings() {
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.apiPost !== "function") {
+      showBridgeMissing();
+      showToast(T("视图桥接尚未就绪，无法保存设置"), "error");
+      return;
+    }
+    try {
+      const res = await bridge.apiPost("dashboard", { action: "export_settings", locale: currentLocale });
+      if (!res || !res.ok) throw new Error((res && res.error) || T("接口返回异常"));
+      const data = res.export && typeof res.export === "object" ? res.export : null;
+      if (!data) throw new Error(T("接口返回异常"));
+      const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+$/, "");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "watchdog-settings-" + stamp + ".json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const secrets = Array.isArray(res.excluded_secret_keys) ? res.excluded_secret_keys.length : 0;
+      showToast(T(secrets > 0 ? "设置已导出（不含密钥，导入后请重新填写密钥）" : "设置已导出"), "ok");
+    } catch (err) {
+      showToast(T("导出失败：") + errorMessage(err), "error");
+    }
+  }
+
+  async function importSettingsFile(file) {
+    if (!file) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (err) {
+      showToast(T("导入失败：文件不是有效的 JSON"), "error");
+      return;
+    }
+    const bridge = getBridge();
+    if (!bridge || typeof bridge.apiPost !== "function") {
+      showBridgeMissing();
+      showToast(T("视图桥接尚未就绪，无法保存设置"), "error");
+      return;
+    }
+    if (settingsState.busy) return;
+    settingsState.busy = true;
+    updateSaveState();
+    showToast(T("正在导入设置…"), "ok");
+    try {
+      const res = await bridge.apiPost("dashboard", { action: "import_settings", settings: parsed, locale: currentLocale });
+      if (!res || !res.ok) {
+        showToast(T("导入失败：") + ((res && res.error) || T("接口返回异常")), "error");
+        return;
+      }
+      if (res.settings && typeof res.settings === "object" && res.settings.schema) {
+        settingsState.schema = res.settings.schema;
+        settingsState.config = normalizeConfig(res.settings.schema, res.settings.config || {});
+        settingsState.original = deepCopy(settingsState.config);
+        settingsState.secretSet = res.settings.secret_set && typeof res.settings.secret_set === "object" ? res.settings.secret_set : {};
+        settingsState.loaded = true;
+        renderSettings();
+      } else {
+        settingsState.loaded = false;
+        await loadSettings(false);
+      }
+      if (res.dashboard && typeof res.dashboard === "object") {
+        state.data = res.dashboard;
+        state.loaded = true;
+        render(res.dashboard);
+      } else {
+        refresh(false);
+      }
+      const dropped = res.dropped && typeof res.dropped === "object" ? res.dropped : {};
+      const droppedKeys = Object.keys(dropped);
+      if (droppedKeys.length) {
+        const detail = droppedKeys.map((k) => k + T("：") + dropped[k].join(T("、"))).join(T("；"));
+        showToast(T("设置已导入（已忽略不支持的选项 ") + detail + T("）"), "ok");
+      } else {
+        showToast(T("设置已导入并保存，密钥字段保持原值"), "ok");
+      }
+    } catch (err) {
+      showToast(T("导入失败：") + errorMessage(err), "error");
+    } finally {
+      settingsState.busy = false;
+      updateSaveState();
+    }
+  }
+
   function switchView(view) {
     if (view !== "settings" && view !== "dashboard") return;
     settingsState.view = view;
@@ -1812,6 +1929,15 @@
     }
     if (act === "save_settings") {
       await saveSettings();
+      return;
+    }
+    if (act === "export_settings") {
+      await exportSettings();
+      return;
+    }
+    if (act === "import_settings") {
+      const input = $("importSettingsFile");
+      if (input) input.click();
       return;
     }
     if (state.busy) return;
@@ -1968,6 +2094,16 @@
       if (input) input.type = input.type === "password" ? "text" : "password";
     }
   });
+
+  const importSettingsInput = $("importSettingsFile");
+  if (importSettingsInput) {
+    importSettingsInput.addEventListener("change", (event) => {
+      const el = event.target;
+      const file = el && el.files && el.files[0] ? el.files[0] : null;
+      if (el) el.value = "";
+      importSettingsFile(file);
+    });
+  }
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && state.booted && !state.busy) refresh(false);

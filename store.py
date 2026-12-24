@@ -220,6 +220,17 @@ class WatchStore:
         data["states"] = states if isinstance(states, dict) else {}
         self.save(data)
 
+    def get_channel_tests(self) -> dict[str, Any]:
+        """读取最近一次单渠道测试结果（重启后看板「最近测试」仍可显示）。"""
+        tests = self.load().get("channel_tests")
+        return tests if isinstance(tests, dict) else {}
+
+    def set_channel_tests(self, results: dict[str, Any]) -> None:
+        """写入渠道测试结果（立即落盘；结果很小且用户会直接看）。"""
+        data = self.load()
+        data["channel_tests"] = results if isinstance(results, dict) else {}
+        self.save(data)
+
     def _read_disk(self) -> dict[str, Any]:
         if not self.path.exists():
             return self._empty()
@@ -256,5 +267,6 @@ class WatchStore:
             "undelivered": [],
             "stats": {},
             "meta": {},
+            "channel_tests": {},
             "secret_fingerprint": "",
         }

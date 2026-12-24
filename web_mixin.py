@@ -18,6 +18,7 @@ from .utils import _sum_days
 from .utils import channel_label
 from .utils import is_english_locale
 from .utils import normalize_channel_name
+from .utils import prune_channel_tests
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,10 @@ def _request_query_locale(request_obj: Any) -> str:
     except Exception:  # noqa: BLE001
         pass
     return "zh-CN"
+
+
+SETTINGS_EXPORT_KIND = "astrbot-plugin-watchdog-settings"
+SETTINGS_EXPORT_VERSION = 1
 
 
 class WebMixin:
@@ -465,13 +470,70 @@ class WebMixin:
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("注册插件视图 Web API 失败: %s", exc)
 
+    def _export_settings_payload(self) -> dict[str, Any]:
+        """构造设置备份内容：全部非敏感字段 + 被排除的敏感字段名（不含明文密钥）。"""
+        schema = self._conf_schema()
+        values: dict[str, Any] = {}
+        excluded: list[str] = []
+        for key, meta in schema.items():
+            if not isinstance(meta, dict) or "type" not in meta:
+                continue
+            if bool(meta.get("secret")):
+                excluded.append(key)
+                continue
+            values[key] = self._cfg(key, meta.get("default"))
+        now = time.time()
+        return {
+            "plugin": PLUGIN_NAME,
+            "kind": SETTINGS_EXPORT_KIND,
+            "version": SETTINGS_EXPORT_VERSION,
+            "exported_at": now,
+            "exported_at_text": datetime.fromtimestamp(now).strftime(
+                "%Y-%m-%d %H:%M:%S"
+            ),
+            "excluded_secret_keys": sorted(excluded),
+            "settings": values,
+        }
+
+    def _extract_import_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """从导入请求里提取可保存的配置项（兼容整份导出文件或纯 settings 对象）。
+
+        只保留 schema 中存在的字段；敏感字段仅在明确填写非空字符串时接受，
+        留空/缺失表示保持服务器现有密钥不变（导出文件本身不含密钥）。
+        """
+        raw = payload.get("settings")
+        if not isinstance(raw, dict):
+            raw = payload.get("export")
+        if not isinstance(raw, dict):
+            return {}
+        if isinstance(raw.get("settings"), dict) and any(
+            marker in raw for marker in ("kind", "plugin", "version")
+        ):
+            raw = raw["settings"]
+        schema = self._conf_schema()
+        result: dict[str, Any] = {}
+        for key, meta in schema.items():
+            if not isinstance(meta, dict) or "type" not in meta:
+                continue
+            if key not in raw:
+                continue
+            value = raw[key]
+            if bool(meta.get("secret")):
+                if isinstance(value, str) and value.strip():
+                    result[key] = value
+                continue
+            if value is None:
+                continue
+            result[key] = value
+        return result
+
     async def _dashboard_action(
         self,
         payload: dict[str, Any],
         username: str | None = None,
         locale: str = "zh-CN",
     ) -> dict[str, Any]:
-        """执行视图按钮操作：probe / ack / mute / test / run_cycle / detect_http。"""
+        """执行视图按钮操作：probe / ack / mute / test / run_cycle / detect_http 等。"""
         en = is_english_locale(locale)
         action = str(payload.get("action", "") or "").strip().lower()
         target = str(payload.get("target", "") or "").strip()
@@ -480,6 +542,39 @@ class WebMixin:
             self.logger.info(
                 "视图操作 %s（user=%s, target=%s）", action, username, target
             )
+        if action == "export_settings":
+            try:
+                data = self._export_settings_payload()
+            except Exception as exc:  # noqa: BLE001 - 导出失败返回错误给前端
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": (f"export failed: {exc}" if en else f"导出失败：{exc}"),
+                }
+            return {
+                "ok": True,
+                "action": action,
+                "export": data,
+                "excluded_secret_keys": data["excluded_secret_keys"],
+            }
+        if action == "import_settings":
+            incoming = self._extract_import_settings(payload)
+            if not incoming:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "error": (
+                        "invalid import data: no matching settings found"
+                        if en
+                        else "导入内容格式错误：没有可导入的设置项"
+                    ),
+                }
+            result = await self._save_settings(
+                incoming, username=username, locale=locale
+            )
+            result["action"] = action
+            result["imported_keys"] = sorted(incoming)
+            return result
         if action == "probe":
             if target and target != "all":
                 if target not in targets:
@@ -590,23 +685,33 @@ class WebMixin:
                     "error": hint,
                 }
             title, body = await self._render_alert("test")
-            result = await dispatch(notifiers, title, body, mode="parallel", retries=0)
-            ok = result.ok
+            dispatch_result = await dispatch(
+                notifiers, title, body, mode="parallel", retries=0
+            )
+            ok = dispatch_result.ok
             self._channel_test_results[channel] = {
                 "ts": time.time(),
                 "ok": ok,
-                "delivered": list(result.delivered),
-                "failed": list(result.failed),
+                "delivered": list(dispatch_result.delivered),
+                "failed": list(dispatch_result.failed),
             }
+            try:
+                self._channel_test_results = prune_channel_tests(
+                    self._channel_test_results,
+                    {key for key, _label in CHANNEL_CATALOG},
+                )
+                self.store.set_channel_tests(self._channel_test_results)
+            except Exception as exc:  # noqa: BLE001 - 持久化失败不影响本次测试结果
+                self.logger.warning("保存渠道测试结果失败: %s", exc)
             return {
                 "ok": True,
                 "action": action,
                 "channel": channel,
                 "delivered": ok,
                 "result": {
-                    "delivered": list(result.delivered),
-                    "failed": list(result.failed),
-                    "skipped": list(result.skipped),
+                    "delivered": list(dispatch_result.delivered),
+                    "failed": list(dispatch_result.failed),
+                    "skipped": list(dispatch_result.skipped),
                 },
             }
         if action == "refresh_balance":

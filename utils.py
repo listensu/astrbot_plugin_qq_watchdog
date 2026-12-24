@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from datetime import datetime
 from datetime import timedelta
 from typing import Any
@@ -23,6 +24,8 @@ _UNDELIVERED_TTL = 24 * 3600
 STATS_DAY_RETENTION_DAYS = 60
 # 目标统计桶硬上限：超出后淘汰非活跃的最旧目标，防历史目标堆积。
 MAX_TARGET_BUCKETS = 64
+# 渠道最近测试结果保留天数：超过后加载/写入时自动清理。
+CHANNEL_TEST_RETENTION_DAYS = 30
 # 通知渠道目录（key, 展示名）；顺序用于看板展示、配置选项与帮助文案。
 CHANNEL_CATALOG: tuple[tuple[str, str], ...] = (
     ("platform", "平台会话"),
@@ -362,6 +365,48 @@ def _quiet_config_error(quiet: Any) -> str:
         if _parse_hhmm(start_s) is None or _parse_hhmm(end_s) is None:
             return part
     return ""
+
+
+def prune_channel_tests(
+    raw: Any,
+    known_channels: set[str] | None = None,
+    now: float | None = None,
+) -> dict[str, dict[str, Any]]:
+    """清洗渠道测试结果：只保留合法渠道、结构正确的条目与未过期记录。"""
+    if not isinstance(raw, dict):
+        return {}
+    known = known_channels if known_channels is not None else set()
+    now_ts = time.time() if now is None else float(now)
+    cutoff = now_ts - CHANNEL_TEST_RETENTION_DAYS * 86400
+    cleaned: dict[str, dict[str, Any]] = {}
+    for key, item in raw.items():
+        if not isinstance(key, str) or not isinstance(item, dict):
+            continue
+        if known and key not in known:
+            continue
+        try:
+            ts = float(item.get("ts", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if ts <= 0 or ts < cutoff:
+            continue
+        delivered = (
+            [str(x) for x in item.get("delivered", []) if isinstance(x, str)]
+            if isinstance(item.get("delivered"), list)
+            else []
+        )
+        failed = (
+            [str(x) for x in item.get("failed", []) if isinstance(x, str)]
+            if isinstance(item.get("failed"), list)
+            else []
+        )
+        cleaned[key] = {
+            "ts": ts,
+            "ok": bool(item.get("ok")),
+            "delivered": delivered,
+            "failed": failed,
+        }
+    return cleaned
 
 
 def _metrics_label(value: Any) -> str:
